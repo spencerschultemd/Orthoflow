@@ -1596,17 +1596,14 @@ NOTES:
 
     function getOrderedGeminiFlashModels() {
       const baseModels = [
-        "gemini-3.8-flash",
-        "gemini-3.0-flash",
+        "gemini-2.5-flash",
         "gemini-3-flash-preview",
-        "gemini-3.5-flash",
         "gemini-2.5-flash-lite",
-        "gemini-2.0-flash",
-        "gemini-2.5-flash"
+        "gemini-2.0-flash"
       ];
       const verified = localStorage.getItem("orthoflow_verified_model") || sessionStorage.getItem("orthoflow_fast_model") || "";
       const ordered = [];
-      if (verified && !disabledGeminiModels.has(verified)) {
+      if (verified && !disabledGeminiModels.has(verified) && !/lite/i.test(verified)) {
         ordered.push(verified);
       }
       for (const m of baseModels) {
@@ -1708,8 +1705,8 @@ NOTES:
             break;
           }
 
-          // If a model rejected thinkingConfig or responseSchema with 400, retry once on the same model with compatibility config
-          if (res.status === 400 && attempt === 0 && /thinking|schema|generation_config|generationConfig/i.test(lastError)) {
+          // If a model rejected thinkingConfig or responseSchema with 400, retry once on the same model with compatibility config (pure JSON mode without responseSchema)
+          if (res.status === 400 && attempt === 0 && /thinking|schema|state|generation_config|generationConfig|invalid|unsupported/i.test(lastError)) {
             bodyObj = buildBodyFn(model, false);
             continue;
           }
@@ -5130,15 +5127,80 @@ Extract and return ONLY valid JSON matching:
     }
 
     // --- Two-Stage Gemini Audio & Section-by-Section Structuring Pipeline ---
+    function splitDictationIntoClinicalSections(rawText) {
+      const text = String(rawText || "").trim();
+      if (!text) {
+        return { subjective_hpi: "", physical_exam: "", radiographic_findings: "", assessment_and_plan: "" };
+      }
+
+      const triggers = [
+        { section: "subjective_hpi", stripLead: true, regex: /(?:^|[\n.;!?]\s*|\s+)(?:history\s+of\s+present\s+illness|hpi|subjective|interval\s+history)\s*[:,-]\s*/gi },
+        { section: "physical_exam", stripLead: true, regex: /(?:^|[\n.;!?]\s*|\s+)(?:on\s+(?:physical\s+)?exam(?:ination)?|physical\s+exam(?:ination)?|objective(?:\s+exam)?|musculoskeletal\s+exam|exam(?:ination)?\s*(?:reveals|shows|demonstrates|:))\s*[,:-]?\s*/gi },
+        { section: "radiographic_findings", stripLead: false, regex: /(?:^|[\n.;!?]\s*|\s+)(?:(?:on\s+)?(?:x-?rays?|radiographs?|imaging|plain\s+films?|films?)\s*(?:review|show|shows|demonstrate|demonstrates|reveal|reveals|are|is|:)|independent\s+radiographic|radiographic\s+(?:assessment|findings|interpretation))/gi },
+        { section: "assessment_and_plan", stripLead: true, regex: /(?:^|[\n.;!?]\s*|\s+)(?:(?:my\s+)?impression(?:\s+and\s+plan)?|assessment\s+and\s+plan|assessment(?:\s*:|\s+is\b)|(?:treatment\s+|my\s+)?plan(?:\s*:|\s+is\b|\s+will\s+be\b))\s*[,:-]?\s*/gi }
+      ];
+
+      const matches = [];
+      triggers.forEach(t => {
+        let m;
+        while ((m = t.regex.exec(text)) !== null) {
+          const leadPunct = m[0].match(/^[\s.;!?]+/);
+          const splitStart = m.index + (leadPunct ? leadPunct[0].length : 0);
+          const contentStart = t.stripLead ? (m.index + m[0].length) : splitStart;
+          matches.push({ section: t.section, splitStart, contentStart });
+        }
+      });
+
+      if (matches.length === 0) {
+        return { subjective_hpi: text, physical_exam: "", radiographic_findings: "", assessment_and_plan: "" };
+      }
+
+      matches.sort((a, b) => a.splitStart - b.splitStart);
+      // Deduplicate overlapping triggers (keep earliest/longest)
+      const cleanMatches = [];
+      for (const item of matches) {
+        if (cleanMatches.length === 0 || item.splitStart >= cleanMatches[cleanMatches.length - 1].contentStart) {
+          cleanMatches.push(item);
+        }
+      }
+
+      const buckets = { subjective_hpi: [], physical_exam: [], radiographic_findings: [], assessment_and_plan: [] };
+      const capFirst = (str) => {
+        const s = String(str || "").trim().replace(/^[,;:\-–—\s]+/, "").trim();
+        return s ? s.charAt(0).toUpperCase() + s.slice(1) : "";
+      };
+
+      const prefix = text.slice(0, cleanMatches[0].splitStart).trim();
+      if (prefix) buckets.subjective_hpi.push(capFirst(prefix));
+
+      for (let i = 0; i < cleanMatches.length; i++) {
+        const cur = cleanMatches[i];
+        const nextEnd = (i + 1 < cleanMatches.length) ? cleanMatches[i + 1].splitStart : text.length;
+        const chunk = capFirst(text.slice(cur.contentStart, nextEnd));
+        if (chunk) buckets[cur.section].push(chunk);
+      }
+
+      return {
+        subjective_hpi: buckets.subjective_hpi.join(" "),
+        physical_exam: buckets.physical_exam.join(" "),
+        radiographic_findings: buckets.radiographic_findings.join(" "),
+        assessment_and_plan: buckets.assessment_and_plan.join(" ")
+      };
+    }
+
     function extractLocalClinicalCues(rawText) {
       const text = String(rawText || "").trim();
       const s = activeStructuredSections || {};
-      const hpi = (s.subjective_hpi || "").trim() || text;
-      const pe = (s.physical_exam || "").trim();
-      const xr = (s.radiographic_findings || "").trim();
-      const plan = (s.assessment_and_plan || "").trim();
+      const hasStructured = Boolean((s.subjective_hpi || "").trim() || (s.physical_exam || "").trim() || (s.radiographic_findings || "").trim() || (s.assessment_and_plan || "").trim());
+      const split = splitDictationIntoClinicalSections(text);
+      const hpi = hasStructured ? (s.subjective_hpi || "").trim() : split.subjective_hpi;
+      const pe = hasStructured ? (s.physical_exam || "").trim() : split.physical_exam;
+      const xr = hasStructured ? (s.radiographic_findings || "").trim() : split.radiographic_findings;
+      const plan = hasStructured ? (s.assessment_and_plan || "").trim() : split.assessment_and_plan;
       const op = (s.operative_details || "").trim();
-      const summaryBase = plan || hpi;
+      const romMatch = text.match(/\b(\d{1,2})\s*(?:°|degrees?)?\s*(?:to|-)\s*(\d{2,3})\s*(?:°|degrees?)?\b/i);
+      const kneeROM = romMatch ? `${romMatch[1]}° - ${romMatch[2]}°` : "";
+      const summaryBase = plan || hpi || text;
       return {
         formFieldUpdates: {},
         subjective_hpi: hpi,
@@ -5151,6 +5213,7 @@ Extract and return ONLY valid JSON matching:
         assessment_and_plan: plan,
         planSummary: plan,
         operative_details: op,
+        kneeROM,
         oneLinerSummary: summaryBase.length > 140 ? summaryBase.slice(0, 137) + "..." : summaryBase,
         one_liner_summary: summaryBase.length > 140 ? summaryBase.slice(0, 137) + "..." : summaryBase
       };
@@ -5191,7 +5254,8 @@ Extract and return ONLY valid JSON matching:
       if (parsed.visitDisposition && ["nonoperative", "surgical_candidate", "undecided"].includes(parsed.visitDisposition)) {
         activeStructuredSections.visitDisposition = parsed.visitDisposition;
       }
-      if (parsed.waitlist_signup && parsed.waitlist_signup.signedUpForSurgery === true) {
+      const resolvedWlCheck = parsed.waitlistSignup || parsed.waitlist_signup;
+      if (resolvedWlCheck && resolvedWlCheck.signedUpForSurgery === true) {
         activeStructuredSections.surgicalSignup = true;
         activeStructuredSections.visitDisposition = "surgical_candidate";
       }
@@ -5478,7 +5542,6 @@ Extract and return ONLY valid JSON matching:
     }
 
     function getStage2ResponseSchema() {
-      const moduleEnum = getAllTemplateModuleEnumValues();
       const nullableStr = { type: "STRING", nullable: true };
       return {
         type: "OBJECT",
@@ -5486,31 +5549,29 @@ Extract and return ONLY valid JSON matching:
           explicitVoiceTemplateOverride: {
             type: "STRING",
             nullable: true,
-            enum: moduleEnum,
-            description: "Set ONLY if the surgeon explicitly commanded a template switch by voice (e.g. 'please use general fracture consult template'); otherwise null."
+            description: "Set ONLY if the surgeon explicitly commanded a template switch by voice (e.g. 'please use sports template'); otherwise null."
           },
           detectedModule: {
             type: "STRING",
-            enum: moduleEnum,
-            description: "Valid template ID matching the visit or dictation, switching automatically if a different visit type was dictated or requested."
+            description: "The active template ID provided in the prompt (unless explicitly overridden by voice command)."
           },
           finalClinicalNote: {
             type: "STRING",
-            description: "The complete, ready-to-paste clinical or operative note following the selected template's exact headings and formatting, adapting normal baseline exam lines to match what was dictated, honoring non-operative vs. operative plans accurately, and automatically appending a formal IN-CLINIC PROCEDURE NOTE (CPT 20610 / 20611) section whenever a joint injection or aspiration is dictated."
+            description: "Complete, ready-to-paste clinical or operative note following the selected template's exact headings and formatting, strictly routing subjective history to HPI, physical exam findings ('on examination' / 'exam') to PHYSICAL EXAMINATION, imaging to RADIOGRAPHIC ASSESSMENT, and 'impression' / 'assessment' / 'plan' to ASSESSMENT & PLAN."
           },
-          patientName: { type: "STRING", nullable: true },
-          ageGender: { type: "STRING", nullable: true },
+          patientName: nullableStr,
+          ageGender: nullableStr,
           laterality: { type: "STRING", nullable: true, enum: ["Right", "Left", "Bilateral"] },
-          oneLinerSummary: { type: "STRING", nullable: true, description: "1-liner clinical summary for the clinic roster / sheet." },
+          oneLinerSummary: { type: "STRING", nullable: true, description: "Concise 1-liner clinical summary for the clinic roster." },
           subjective_hpi: {
             type: "STRING",
             nullable: true,
-            description: "Subjective / History of Present Illness (HPI) and interval history ONLY. Must contain ZERO physical exam findings and ZERO radiographic findings."
+            description: "Subjective / HPI and interval recovery ONLY. Must contain ZERO physical exam findings, ZERO radiographic findings, and ZERO impression/plan statements."
           },
           physical_exam: {
             type: "STRING",
             nullable: true,
-            description: "Objective physical examination findings ONLY (incision status, range of motion, stability, strength, neurovascular exam, gait)."
+            description: "Objective physical examination findings ONLY (everything dictated after 'on examination' / 'physical exam' / 'exam': incision status, ROM, stability, strength, neurovascular exam, gait)."
           },
           radiographic_findings: {
             type: "STRING",
@@ -5520,177 +5581,58 @@ Extract and return ONLY valid JSON matching:
           assessment_and_plan: {
             type: "STRING",
             nullable: true,
-            description: "Numbered Assessment & Plan ONLY (1. ..., 2. ...)."
+            description: "Assessment, Impression, and Plan ONLY (everything dictated after 'impression' / 'assessment' / 'plan')."
           },
           operative_details: {
             type: "STRING",
             nullable: true,
             description: "Intraoperative findings, surgical technique details, or abnormalities (for operative notes)."
           },
-          ebl: { type: "STRING", nullable: true },
-          implants: { type: "STRING", nullable: true },
+          ebl: nullableStr,
+          implants: nullableStr,
           closure: { type: "STRING", nullable: true, enum: ["default", "prineo", "prevena"] },
           visitDisposition: {
             type: "STRING",
-            enum: ["nonoperative", "surgical_candidate", "undecided"],
-            description: "nonoperative = plan is conservative care (PT, NSAIDs, bracing, weight loss, injection, deferring surgery); surgical_candidate = patient elects/consents/signs up for surgery; undecided = options discussed without a decision."
-          },
-          indexProcedure: {
-            type: "STRING",
             nullable: true,
-            description: "For post-op visits: the prior index operation exactly as dictated, with laterality and joint (e.g. 'Right Direct Anterior Total Hip Arthroplasty'). Never substitute a different joint. Null if not dictated."
+            enum: ["nonoperative", "surgical_candidate", "undecided"]
           },
-          indexSurgeryDate: {
-            type: "STRING",
-            nullable: true,
-            description: "For post-op visits: index surgery date as dictated (e.g. '10/28/2026'). Null if not dictated."
-          },
+          indexProcedure: nullableStr,
+          indexSurgeryDate: nullableStr,
+          postopInterval: nullableStr,
+          incisionAppearance: nullableStr,
+          kneeROM: nullableStr,
           clinicProcType: {
             type: "STRING",
-            enum: ["none", "inj_20610", "inj_20611", "visco_20610", "asp_pji"],
-            description: "In-clinic procedure performed TODAY: inj_20610 = landmark corticosteroid injection; inj_20611 = ultrasound/fluoroscopy-guided injection; visco_20610 = hyaluronic acid/gel injection; asp_pji = diagnostic aspiration/arthrocentesis; none = no procedure performed today (a planned future injection is 'none')."
-          },
-          clinicProcJoint: {
-            type: "STRING",
             nullable: true,
-            description: "Target joint and laterality of today's in-clinic procedure (e.g. 'Right Knee'). Null if none."
+            enum: ["none", "inj_20610", "inj_20611", "visco_20610", "asp_pji"]
           },
-          clinicProcDetails: {
-            type: "STRING",
-            nullable: true,
-            description: "Injectate drugs/doses or aspirate volume/appearance/labs exactly as dictated. Null if doses were not dictated."
-          },
-          formFieldUpdates: {
-            type: "OBJECT",
-            nullable: true,
-            description: "Key-value pairs populating active template inputs.",
-            properties: {
-              hipIR: nullableStr,
-              hipFC: nullableStr,
-              etiology: nullableStr,
-              kneeComp: nullableStr,
-              kneeROM: nullableStr,
-              kneeStab: nullableStr,
-              postopIndexSurgeon: nullableStr,
-              postopIndexProc: nullableStr,
-              postopIndexDos: nullableStr,
-              postopInterval: nullableStr,
-              postopIncision: nullableStr,
-              postopRomExam: nullableStr,
-              jointId: nullableStr,
-              pfi: nullableStr,
-              pjiLabs: nullableStr,
-              pjiAsp: nullableStr,
-              soapJointRegion: nullableStr,
-              soapExamSummary: nullableStr,
-              sportsRegion: nullableStr,
-              sportsMech: nullableStr,
-              sportsTests: nullableStr,
-              sportsMri: nullableStr,
-              hipFxType: nullableStr,
-              hipFxPlan: nullableStr,
-              hipFxCoag: nullableStr,
-              hipFxBlock: nullableStr,
-              genFxInjury: nullableStr,
-              genFxClass: nullableStr,
-              genFxSplint: nullableStr,
-              genFxDisp: nullableStr,
-              teleCode: nullableStr,
-              teleReason: nullableStr,
-              clinicProcType: nullableStr,
-              clinicProcDetails: nullableStr,
-              optBmi: nullableStr,
-              optA1c: nullableStr,
-              optNicotine: nullableStr,
-              optAnticoag: nullableStr,
-              optGlp1: nullableStr,
-              opDaInc: nullableStr,
-              opDaStem: nullableStr,
-              opTkaConst: nullableStr,
-              opTkaPatella: nullableStr,
-              opUkaBearing: nullableStr,
-              opUkaAcl: nullableStr,
-              opSingleRevComp: nullableStr,
-              opHeadLinerInd: nullableStr,
-              opAnesthesia: nullableStr,
-              opHemiApp: nullableStr,
-              opHemiStem: nullableStr,
-              opStage1Spacer: nullableStr,
-              opStage1Abx: nullableStr,
-              opStage2App: nullableStr,
-              opStage2Frozen: nullableStr,
-              opIoVanc: nullableStr,
-              opExplant: nullableStr,
-              opAbnormalities: nullableStr,
-              opNailDim: nullableStr,
-              opFemurConst: nullableStr,
-              opFemurStem: nullableStr,
-              opBiconConstruct: nullableStr,
-              opBiconRed: nullableStr,
-              opPlateauSys: nullableStr,
-              opPlateauGraft: nullableStr,
-              opMedApproach: nullableStr,
-              opMedRed: nullableStr,
-              opExfixDiag: nullableStr,
-              opClavPos: nullableStr,
-              opClavNerve: nullableStr,
-              opGenSite: nullableStr,
-              opGenMode: nullableStr,
-              opGenDiag: nullableStr,
-              opGenApproach: nullableStr,
-              opDaFnfStemFix: nullableStr
-            }
-          },
-          one_liner_summary: { type: "STRING", nullable: true },
-          orders_needed_on_arrival: { type: "STRING", nullable: true },
+          clinicProcJoint: nullableStr,
+          clinicProcDetails: nullableStr,
+          ordersNeededOnArrival: nullableStr,
           waitlistSignup: {
             type: "OBJECT",
             nullable: true,
             properties: {
               signedUpForSurgery: { type: "BOOLEAN" },
-              plannedSurgery: { type: "STRING", nullable: true },
-              specialImplants: { type: "STRING", nullable: true },
+              plannedSurgery: nullableStr,
+              specialImplants: nullableStr,
               infectionWorkupNeeded: { type: "BOOLEAN" },
-              infectionWorkupDetails: { type: "STRING", nullable: true },
-              targetSurgeryWindow: { type: "STRING", nullable: true },
+              infectionWorkupDetails: nullableStr,
+              targetSurgeryWindow: nullableStr,
               specialistClearances: {
                 type: "ARRAY",
                 items: { type: "STRING" }
               }
             },
-            required: [
-              "signedUpForSurgery"
-            ]
-          },
-          waitlist_signup: {
-            type: "OBJECT",
-            nullable: true,
-            properties: {
-              signedUpForSurgery: { type: "BOOLEAN" },
-              plannedSurgery: { type: "STRING", nullable: true },
-              specialImplants: { type: "STRING", nullable: true },
-              infectionWorkupNeeded: { type: "BOOLEAN" },
-              infectionWorkupDetails: { type: "STRING", nullable: true },
-              targetSurgeryWindow: { type: "STRING", nullable: true },
-              specialistClearances: {
-                type: "ARRAY",
-                items: { type: "STRING" }
-              }
-            },
-            required: [
-              "signedUpForSurgery",
-              "plannedSurgery",
-              "specialImplants",
-              "infectionWorkupNeeded",
-              "infectionWorkupDetails",
-              "targetSurgeryWindow",
-              "specialistClearances"
-            ]
+            required: ["signedUpForSurgery"]
           }
         },
         required: [
           "detectedModule",
-          "finalClinicalNote"
+          "finalClinicalNote",
+          "subjective_hpi",
+          "physical_exam",
+          "assessment_and_plan"
         ]
       };
     }
@@ -5876,19 +5818,21 @@ Operative Implants: ${implants}.
 Index Closure: [Stratafix / Prineo / Prevena].
 
 SUBJECTIVE / INTERVAL HISTORY & RECOVERY:
-[Interval pain trajectory, mobilization milestones, assistive device use, DVT chemoprophylaxis adherence, and PT participation.]
+[ONLY subjective history: interval pain trajectory, mobilization milestones, assistive device use, DVT chemoprophylaxis adherence, and PT participation. DO NOT place physical exam, imaging, or impression/plan sentences here.]
 
 PHYSICAL EXAMINATION:
-- Surgical Incision: Clean, dry, intact without erythema, dehiscence, or active drainage.
-- Focused Musculoskeletal & ROM Exam: [Document active/passive ROM, extensor lag, stability].
-- Neurovascular & DVT Screen: Calves soft, nontender, negative Homan's. Distal pulses (DP/PT) 2+ symmetric. Motor and light touch sensation intact distally.
+[INTEGRATE ALL dictated findings from "on examination" / "exam" here, adapting baseline lines as needed:]
+- Surgical Incision: [Dictated wound/incision status, or default clean, dry, intact without erythema, dehiscence, or active drainage if unremarkable].
+- Focused Musculoskeletal & ROM Exam: [Dictated active/passive ROM, extensor lag, stability, gait, tenderness, effusion, or strength].
+- Neurovascular & DVT Screen: [Dictated NV/DVT findings, or baseline calves soft/nontender, distal pulses 2+, motor/sensation intact].
 
 RADIOGRAPHIC ASSESSMENT (PERSONAL REVIEW BY ATTENDING SURGEON):
-Orthogonal postoperative radiographs personally reviewed by Dr. Spencer Schulte, MD demonstrate anatomical component position, intact bone-implant interface without radiolucencies, and no hardware loosening or subsidence.
+[INTEGRATE ALL dictated X-ray / radiograph / imaging findings here, or if routine post-op X-rays were obtained/reviewed, document component position, intact bone-implant interface, and no loosening/subsidence.]
 
 ASSESSMENT & PLAN:
-1. Status post ${proc} (${dos}) — progressing satisfactorily.
-2. Specific Plan & Precautions: [Weight-bearing status, therapy progression, medication management, DVT prophylaxis duration].
+[INTEGRATE ALL dictated "impression" / "assessment" / "plan" items here as numbered points:]
+1. Status post ${proc} (${dos}) — [dictated impression/clinical status].
+2. Specific Plan & Precautions: [Dictated weight-bearing, therapy progression, dressings/staples, medications, DVT prophylaxis, and follow-up interval].
 3. Return precautions (fever, wound drainage, calf swelling, acute pain) reviewed with patient.`;
       }
 
@@ -6198,12 +6142,19 @@ DR. SCHULTE'S CLINICAL & OPERATIVE PREFERENCES:
 - Practice Defaults: Adult Reconstruction (Zimmer Biomet Persona TKA, Oxford UKA, G7/Taperloc/Avenir DA-THA, Arcos modular revision); Trauma (Synthes VA-LCP/TFNA, Stryker Gamma4/Hoffmann); Closure (Stratafix barbed sutures, Sylke/Aquacel Ag, Dermabond Prineo, or Prevena ciNPT).
 - Note Synthesis Guidelines:
   1. Produce the full, ready-to-paste note directly into 'finalClinicalNote'. Do not omit any sections; provide complete, grammatically sound clinical documentation.
-  2. Retain the selected template's exact headings, structure, and professional cadence as demonstrated in the reference blueprint.
-  3. Adapt normal baseline exam findings to reflect dictated abnormalities (ROM, incision, stability, neurovascular status) while maintaining comprehensive documentation.
-  4. Honor non-operative vs. surgical candidate dispositions accurately:
+  2. STRICT SECTION ROUTING & SPOKEN TRIGGER-WORD PROTOCOL (CRITICAL):
+     - NEVER dump the entire dictation into HPI / SUBJECTIVE! You MUST parse spoken clinical transition cues and route every sentence strictly to its proper clinical section:
+       * Everything BEFORE exam/imaging/impression triggers (symptoms, pain, function, interval recovery, meds, PT) -> HPI / SUBJECTIVE ONLY.
+       * Everything introduced by "on examination", "on physical exam", "physical exam", "exam reveals/shows", or describing wound/incision, ROM, stability, tenderness, strength, gait, neurovascular status -> PHYSICAL EXAMINATION ONLY (remove from HPI and replace/adapt the blueprint's baseline exam lines so every dictated exam finding is faithfully documented).
+       * Everything introduced by "x-rays", "radiographs", "imaging", "films", "MRI", "CT" -> RADIOGRAPHIC / IMAGING ASSESSMENT ONLY (remove from HPI).
+       * Everything introduced by "impression", "assessment", "assessment and plan", "plan", or describing clinical synthesis, workup, therapy changes, weight-bearing, injections, surgery decisions, or follow-up interval -> ASSESSMENT & PLAN ONLY (remove from HPI and replace/adapt the blueprint's plan points).
+     - Also populate 'subjective_hpi', 'physical_exam', 'radiographic_findings', and 'assessment_and_plan' JSON fields strictly separated with the same clean boundaries (never put exam or impression text inside 'subjective_hpi').
+  3. Retain the selected template's exact headings, structure, and professional cadence as demonstrated in the reference blueprint.
+  4. Adapt normal baseline exam findings to reflect dictated abnormalities (ROM, incision, stability, neurovascular status) while maintaining comprehensive documentation.
+  5. Honor non-operative vs. surgical candidate dispositions accurately:
      - If non-operative (PT, NSAIDs, weight loss, injection, deferring surgery, or visitDisposition="nonoperative"), frame the Assessment & Plan strictly around conservative care and NEVER mention surgical arthroplasty indication or pre-op surgical clearance.
      - If surgical candidate (signing up, consenting, scheduling, or waitlistSignup.signedUpForSurgery=true), include full surgical indication, shared decision making, risks, and pre-op clearance workup.
-  5. In-Clinic Procedure Note (CPT 20610 / 20611): Whenever an in-clinic injection or joint aspiration is dictated, automatically append a formal "IN-CLINIC PROCEDURE NOTE (CPT 20610 / 20611)" block at the bottom covering:
+  6. In-Clinic Procedure Note (CPT 20610 / 20611): Whenever an in-clinic injection or joint aspiration is dictated, automatically append a formal "IN-CLINIC PROCEDURE NOTE (CPT 20610 / 20611)" block at the bottom covering:
      - Procedure & CPT Code: (e.g. Intra-Articular Corticosteroid Injection — CPT 20610, or 20611 if ultrasound guided)
      - Target Joint & Laterality: (e.g. Right Knee / Left Hip)
      - Informed Consent & Time-Out
@@ -6211,9 +6162,9 @@ DR. SCHULTE'S CLINICAL & OPERATIVE PREFERENCES:
      - Approach / Guidance: (e.g. Landmark-guided superolateral suprapatellar approach in extension)
      - Injectate / Aspirate Details: default corticosteroid cocktail to "40mg Triamcinolone acetonide (Kenalog) + 4mL 1% Lidocaine + 4mL 0.25% Bupivacaine (Marcaine)" if specific doses were not dictated
      - Post-Procedure Tolerance & Neurovascular Check: Patient tolerated well, hemostasis achieved, neurovascularly intact.
-  6. For post-op visits, always honor the dictated prior surgery joint and laterality (never flip a hip to a knee or vice-versa), and incorporate any matched Case DB surgical details (DOS, approach, implants, closure).
-  7. Strict Template Adherence & Anti-Pigeonholing: The surgeon selected '${moduleType}'. You MUST format 'finalClinicalNote' using '${moduleType}' and follow its blueprint structure exactly. Do NOT auto-switch, override, or guess a different template unless the surgeon explicitly spoke a verbal meta-command (e.g. 'please use sports template'). Set 'detectedModule' to '${moduleType}'.
-  8. Operative Report Synthesis Protocol (Doximity Scribe Grade):
+  7. For post-op visits, always honor the dictated prior surgery joint and laterality (never flip a hip to a knee or vice-versa), and incorporate any matched Case DB surgical details (DOS, approach, implants, closure).
+  8. Strict Template Adherence & Anti-Pigeonholing: The surgeon selected '${moduleType}'. You MUST format 'finalClinicalNote' using '${moduleType}' and follow its blueprint structure exactly. Do NOT auto-switch, override, or guess a different template unless the surgeon explicitly spoke a verbal meta-command (e.g. 'please use sports template'). Set 'detectedModule' to '${moduleType}'.
+  9. Operative Report Synthesis Protocol (Doximity Scribe Grade):
      When an operative report is dictated or an operative template is active (e.g. Primary TKA, DA THA, UKA, Revision, Hemiarthroplasty, Trauma ORIF/IMN):
      - Generate the complete, comprehensive, multi-paragraph hospital-grade operative report directly into 'finalClinicalNote'. NEVER return an abbreviated summary, bullet stub, or 5-line skeleton note.
      - You MUST include all 18 standard surgical sections as demonstrated in the blueprint:
@@ -6252,15 +6203,20 @@ ${templateBlueprint}
 PHYSICIAN DICTATION / TRANSCRIPT:
 """
 ${cleanTranscript}
-"""`;
+"""
+
+Return a JSON object containing: detectedModule, explicitVoiceTemplateOverride, finalClinicalNote, patientName, ageGender, laterality, oneLinerSummary, subjective_hpi, physical_exam, radiographic_findings, assessment_and_plan, operative_details, visitDisposition, indexProcedure, indexSurgeryDate, postopInterval, incisionAppearance, kneeROM, ebl, implants, closure, clinicProcType, clinicProcJoint, clinicProcDetails, ordersNeededOnArrival, waitlistSignup.`;
 
       const candidateText = await executeGeminiGenerateContentWithFallback(apiKey, (model, allowExtraConfig) => {
         const generationConfig = {
           responseMimeType: "application/json",
-          responseSchema: getStage2ResponseSchema()
+          maxOutputTokens: 8192
         };
-        if (allowExtraConfig && model.startsWith("gemini-2.5")) {
-          generationConfig.thinkingConfig = { thinkingBudget: 0 };
+        if (allowExtraConfig) {
+          generationConfig.responseSchema = getStage2ResponseSchema();
+          if (model.startsWith("gemini-2.5")) {
+            generationConfig.thinkingConfig = { thinkingBudget: 0 };
+          }
         }
         return {
           systemInstruction: {
@@ -6274,7 +6230,7 @@ ${cleanTranscript}
           ],
           generationConfig
         };
-      }, 25000);
+      }, 45000);
 
       const parsed = safeParseJson(candidateText, null);
       if (!parsed || typeof parsed !== "object") {
@@ -6539,14 +6495,15 @@ Generate and return ONLY the complete refined clinical note:`;
               if (parsed.one_liner_summary || parsed.assessment_and_plan) enc.planSummary = parsed.one_liner_summary || parsed.assessment_and_plan;
               if (parsed.radiographic_findings) enc.xrayFindings = parsed.radiographic_findings;
               if (parsed.orders_needed_on_arrival) enc.ordersNeeded = parsed.orders_needed_on_arrival;
+              const bgWl = parsed.waitlistSignup || parsed.waitlist_signup;
               enc.structuredSections = {
                 subjective_hpi: parsed.subjective_hpi || "",
                 physical_exam: parsed.physical_exam || "",
                 radiographic_findings: parsed.radiographic_findings || "",
                 assessment_and_plan: parsed.assessment_and_plan || "",
                 operative_details: parsed.operative_details || "",
-                visitDisposition: (parsed.waitlist_signup && parsed.waitlist_signup.signedUpForSurgery === true) ? "surgical_candidate" : (parsed.visitDisposition || ""),
-                surgicalSignup: Boolean(parsed.waitlist_signup && parsed.waitlist_signup.signedUpForSurgery === true),
+                visitDisposition: (bgWl && bgWl.signedUpForSurgery === true) ? "surgical_candidate" : (parsed.visitDisposition || ""),
+                surgicalSignup: Boolean(bgWl && bgWl.signedUpForSurgery === true),
                 indexProcedure: parsed.indexProcedure || "",
                 indexSurgeryDate: parsed.indexSurgeryDate || ""
               };
@@ -6563,9 +6520,10 @@ Generate and return ONLY the complete refined clinical note:`;
               if (parsed.implants) enc.formValues.opImplants = parsed.implants;
               saveClinicEncounters(job.clinicDate, encounters);
             }
-            if (parsed.waitlist_signup && parsed.waitlist_signup.signedUpForSurgery === true) {
+            const bgWlSignup = parsed.waitlistSignup || parsed.waitlist_signup;
+            if (bgWlSignup && bgWlSignup.signedUpForSurgery === true) {
               upsertWaitlistFromDictation({
-                ...parsed.waitlist_signup,
+                ...bgWlSignup,
                 patientName: parsed.patientName || job.patientName,
                 ageGender: parsed.ageGender || job.ageGender,
                 laterality: parsed.laterality
@@ -6609,8 +6567,9 @@ Generate and return ONLY the complete refined clinical note:`;
 
       const btn = document.getElementById("aiParseBtn");
       setManualNoteEditLock(false);
+      resetActiveStructuredSections();
 
-      // Instant local section & cue routing (never mutates #dictationBox)
+      // Instant local section & trigger-word routing (never mutates #dictationBox)
       const instantCues = extractLocalClinicalCues(dictationText);
       applyParsedDictationData(instantCues);
 
@@ -6627,7 +6586,7 @@ Generate and return ONLY the complete refined clinical note:`;
 
       if (!getGeminiApiKey().trim()) {
         if (btn) {
-          btn.innerText = "Parsed ✓";
+          btn.innerText = "Parsed Locally ✓";
           setTimeout(() => {
             btn.innerHTML = `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg> <span>AI Parse</span>`;
           }, 1600);
@@ -6653,20 +6612,26 @@ Generate and return ONLY the complete refined clinical note:`;
         }
       } catch (err) {
         const msg = String(err && err.message ? err.message : err);
-        const isAuthOrKeyError = /api key|401|403|permission_denied|invalid argument/i.test(msg);
+        console.warn("Stage 2 AI Parse Error:", msg);
+        const isAuthOrKeyError = /api key|401|403|permission_denied/i.test(msg);
+        const lockBadge = document.getElementById("manualEditLockBadge");
+        if (lockBadge) {
+          lockBadge.innerText = `⚠️ Local Split Fallback (AI: ${msg.slice(0, 48)})`;
+          lockBadge.className = "text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-950/80 border border-amber-500/60 text-amber-200";
+          lockBadge.classList.remove("hidden");
+        }
         if (!isAuthOrKeyError) {
           enqueueOfflineDictation(dictationText, moduleType);
-          if (btn) btn.innerText = "Local Note Ready ✓ (AI Queued)";
+          if (btn) btn.innerText = "Local Split ✓ (AI Queued)";
         } else {
-          console.warn("Stage 2 AI Parse Error:", msg);
-          if (btn) btn.innerHTML = `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg> <span>AI Parse</span>`;
+          if (btn) btn.innerText = "⚠️ Check API Key";
         }
         setTimeout(() => {
           if (btn) {
             btn.innerHTML = `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg> <span>AI Parse</span>`;
             btn.disabled = false;
           }
-        }, 2000);
+        }, 2500);
       }
     }
 
