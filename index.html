@@ -20,6 +20,11 @@
     button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; cursor: pointer; }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .roster-scrollbar { scrollbar-width: thin; scrollbar-color: #334155 #020617; }
+    .roster-scrollbar::-webkit-scrollbar { width: 6px; }
+    .roster-scrollbar::-webkit-scrollbar-track { background: #020617; border-radius: 9999px; }
+    .roster-scrollbar::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    .roster-scrollbar::-webkit-scrollbar-thumb:hover { background: #475569; }
   </style>
 </head>
 <body class="min-h-screen w-full max-w-full overflow-x-hidden flex flex-col antialiased">
@@ -146,6 +151,9 @@
         </div>
       </div>
 
+      <!-- Compact Saved Clinic Dates Quick-Jump Strip -->
+      <div id="savedClinicDatesBar" class="hidden flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-800/70"></div>
+
       <!-- Multi-Photo Progress Bar -->
       <div id="ocrProgressBox" class="hidden pt-1.5 border-t border-slate-800">
         <div class="flex justify-between text-[11px] mb-1">
@@ -166,7 +174,7 @@
           </div>
           <div class="flex items-center gap-2">
             <button type="button" onclick="syncAllSavedClinicDatesWithCaseDB(true)" class="px-2 py-0.5 rounded-lg bg-emerald-600/20 border border-emerald-500/40 text-[10px] font-semibold text-emerald-300 hover:bg-emerald-600/30" title="Cross-reference all patients on today's and all saved clinic dates against your Surgical Case DB and pull over procedure, DOS, implants, closure, and post-op protocol">
-              🔗 Sync Case DB Post-Ops
+              🔗 Sync Case DB
             </button>
             <button type="button" onclick="openRemainingNotesModal()" id="exportRemainingHeaderBtn" class="px-2 py-0.5 rounded-lg bg-amber-600/20 border border-amber-500/40 text-[10px] font-semibold text-amber-300 hover:bg-amber-600/30">
               📤 Export All Remaining Notes
@@ -174,11 +182,17 @@
             <button onclick="createBlankEncounter()" class="text-[11px] text-blue-400 font-semibold">+ Blank</button>
           </div>
         </div>
-        <div id="caseDbAuditBanner" class="hidden mb-2 p-2.5 rounded-xl border border-emerald-500/40 bg-emerald-950/25 text-slate-200 text-[11px] flex flex-col gap-1.5"></div>
-        <div id="missedNotesAlertBanner" class="hidden mb-2 p-2 rounded-xl border border-red-500/50 bg-red-950/30 text-red-200 text-[11px] flex items-center justify-between gap-2"></div>
-        <div id="encounterCardsList" class="flex flex-col gap-1.5 max-h-48 overflow-y-auto no-scrollbar">
+
+        <!-- Compact Clickable Missing Notes Alert Box (Expands on Click) -->
+        <div id="missedNotesAlertBanner" class="hidden mb-2 rounded-xl border border-red-500/50 bg-red-950/30 text-red-200 text-[11px] overflow-hidden"></div>
+
+        <!-- Large Scrollable All-Encounters Roster Box -->
+        <div id="encounterCardsList" class="flex flex-col gap-1.5 max-h-[60vh] sm:max-h-[540px] overflow-y-auto roster-scrollbar pr-1">
           <!-- Populated dynamically per clinic date -->
         </div>
+
+        <!-- Collapsible Post-Op Case DB Cross-Reference Bar (Collapsed by Default Below Roster) -->
+        <div id="caseDbAuditBanner" class="hidden mt-2 rounded-xl border border-emerald-500/40 bg-emerald-950/20 text-slate-200 text-[11px] overflow-hidden"></div>
       </div>
     </div>
 
@@ -3993,6 +4007,8 @@ NOTES:
       }
       currentClinicDate = document.getElementById("clinicDatePicker").value;
       activeEncounterId = null;
+      isMissedNotesExpanded = false;
+      isPostOpAuditExpanded = false;
       document.getElementById("activeEncounterTag").classList.add("hidden");
       renderClinicRosterUI();
     }
@@ -4548,6 +4564,19 @@ ${enc.planSummary || 'Standard orthopedic management and follow-up protocol.'}`;
       setRosterExportMode("remaining");
     }
 
+    let isMissedNotesExpanded = false;
+    let isPostOpAuditExpanded = false;
+
+    function toggleMissedNotesBanner() {
+      isMissedNotesExpanded = !isMissedNotesExpanded;
+      renderClinicRosterUI();
+    }
+
+    function togglePostOpAuditBanner() {
+      isPostOpAuditExpanded = !isPostOpAuditExpanded;
+      renderClinicRosterUI();
+    }
+
     function renderClinicRosterUI() {
       const syncAudit = syncClinicEncountersWithCaseDB(currentClinicDate, false);
       const encounters = getClinicEncounters(currentClinicDate);
@@ -4573,82 +4602,116 @@ ${enc.planSummary || 'Standard orthopedic management and follow-up protocol.'}`;
         headerBtn.innerText = `📤 Export All Remaining (${remainingList.length})`;
       }
 
-      // Render Case DB Post-Op Cross-Reference Audit Banner
-      const auditBanner = document.getElementById("caseDbAuditBanner");
-      if (auditBanner) {
-        const otherSavedDates = getSavedClinicDates().filter(d => d.date !== currentClinicDate);
-        const matchedPostOps = (syncAudit && syncAudit.matched) ? syncAudit.matched : [];
-        const unmatchedPostOps = (syncAudit && syncAudit.unmatchedPostOps) ? syncAudit.unmatchedPostOps : [];
-
-        if (matchedPostOps.length > 0 || unmatchedPostOps.length > 0 || otherSavedDates.length > 0) {
-          const dateJumpButtons = otherSavedDates.map(d =>
-            `<button type="button" onclick="onClinicDateChange('${escapeHtml(d.date)}')" class="px-2 py-0.5 rounded bg-blue-600/40 hover:bg-blue-600/60 border border-blue-400/50 text-[10px] font-bold text-blue-100">📅 ${escapeHtml(d.date)} (${d.count})</button>`
-          ).join(" ");
-
-          let bannerHtml = `<div class="flex flex-wrap items-center justify-between gap-1.5 mb-1">
-            <span class="font-bold text-emerald-300 text-[11px]">🔗 Post-Op Cross-Reference (${currentClinicDate}): ${matchedPostOps.length} Matched in Case DB${unmatchedPostOps.length > 0 ? ` · <span class="text-sky-300">${unmatchedPostOps.length} Additional Post-Op(s)</span>` : ''}</span>
-            <div class="flex flex-wrap items-center gap-1">
-              ${dateJumpButtons}
-              <button type="button" onclick="syncAllSavedClinicDatesWithCaseDB(true)" class="px-2 py-0.5 rounded bg-emerald-700/40 hover:bg-emerald-700/60 border border-emerald-500/50 text-[10px] font-semibold text-emerald-200">🔄 Re-Sync All Dates</button>
-              <button type="button" onclick="toggleRegistryModal()" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[10px] font-semibold text-slate-200">🗄️ Open Case DB</button>
-            </div>
-          </div>`;
-
-          if (matchedPostOps.length > 0) {
-            bannerHtml += `<div class="space-y-1 mt-1">` + matchedPostOps.map(item => {
-              const enc = item.enc;
-              const mc = item.caseMatch || enc.matchedCaseData || {};
-              const fullProc = formatCaseProcedureWithLaterality(mc) || mc.procedure || "Index Surgery";
-              const timing = computePostOpIntervalFromDates(mc.dos, currentClinicDate);
-              return `<div onclick="loadEncounterIntoWorkspace('${escapeHtml(enc.id)}')" class="cursor-pointer px-2 py-1 rounded-lg bg-emerald-950/60 border border-emerald-600/40 hover:border-emerald-400 flex flex-wrap items-center justify-between gap-1 text-[10px]">
-                <div>
-                  <span class="font-bold text-emerald-200">✓ ${escapeHtml(enc.name)}</span>
-                  <span class="text-slate-300 ml-1">— s/p <b>${escapeHtml(fullProc)}</b> by Dr. Spencer Schulte, MD (DOS: ${escapeHtml(mc.dos || 'N/A')} · ${escapeHtml(timing.label)})</span>
-                  ${mc.implants ? `<span class="text-emerald-300/90 ml-1">| 🦾 ${escapeHtml(mc.implants)}</span>` : ''}
-                  ${mc.closure ? `<span class="text-slate-400 ml-1">| 🩹 ${escapeHtml(mc.closure)}</span>` : ''}
-                </div>
-                <span class="text-[9px] text-emerald-300 font-semibold">My Case DB ✓</span>
-              </div>`;
-            }).join("") + `</div>`;
-          }
-
-          if (unmatchedPostOps.length > 0) {
-            bannerHtml += `<div class="mt-1.5 pt-1.5 border-t border-emerald-800/40 space-y-1">` + unmatchedPostOps.map(enc => {
-              const attr = classifyUnmatchedPostOpAttribution(enc, currentClinicDate);
-              const tagLabel = attr.isSchulte ? "Dr. Schulte Post-Op →" : "Colleague Post-Op →";
-              return `<div onclick="loadEncounterIntoWorkspace('${escapeHtml(enc.id)}')" class="cursor-pointer px-2 py-1 rounded-lg bg-sky-950/50 border border-sky-500/40 hover:border-sky-400 flex flex-wrap items-center justify-between gap-1 text-[10px]">
-                <div>
-                  <span class="font-bold text-sky-200">${attr.isSchulte ? '🦾' : '🤝'} ${escapeHtml(enc.name)}</span>
-                  <span class="text-slate-300 ml-1">— ${escapeHtml(attr.badgeText)}</span>
-                </div>
-                <span class="text-[9px] text-sky-300 font-semibold">${tagLabel}</span>
-              </div>`;
-            }).join("") + `</div>`;
-          }
-
-          auditBanner.innerHTML = bannerHtml;
-          auditBanner.classList.remove("hidden");
+      // Render Compact Saved Clinic Dates Quick-Jump Strip
+      const savedDatesBar = document.getElementById("savedClinicDatesBar");
+      const otherSavedDates = getSavedClinicDates().filter(d => d.date !== currentClinicDate);
+      if (savedDatesBar) {
+        if (otherSavedDates.length > 0) {
+          savedDatesBar.innerHTML = `<span class="text-[10px] text-slate-400 font-semibold mr-0.5">Saved Dates:</span>` + otherSavedDates.map(d =>
+            `<button type="button" onclick="onClinicDateChange('${escapeHtml(d.date)}')" class="px-2 py-0.5 rounded-lg bg-blue-600/25 hover:bg-blue-600/45 border border-blue-400/40 text-[10px] font-semibold text-blue-100">📅 ${escapeHtml(d.date)} (${d.count})</button>`
+          ).join("");
+          savedDatesBar.classList.remove("hidden");
         } else {
-          auditBanner.classList.add("hidden");
+          savedDatesBar.classList.add("hidden");
         }
       }
 
+      // Render Compact Collapsible Missing Notes Alert Box (Click to Expand Patient List)
       const missedBanner = document.getElementById("missedNotesAlertBanner");
       if (missedBanner) {
         if (missedList.length > 0) {
-          const names = missedList.map(m => escapeHtml(m.name)).join(", ");
+          const pillsHtml = missedList.map(m =>
+            `<button type="button" onclick="loadEncounterIntoWorkspace('${escapeHtml(m.id)}')" class="px-2 py-1 rounded-lg bg-red-900/50 hover:bg-red-800/70 border border-red-500/50 text-[10px] font-semibold text-red-100 transition-colors">⚠️ ${escapeHtml(m.name)}</button>`
+          ).join("");
+
           missedBanner.innerHTML = `
-            <div class="min-w-0">
-              <span class="font-bold text-red-300">⚠️ ${missedList.length} Missed / Incomplete Note(s):</span>
-              <span class="text-slate-300 ml-1">${names}</span>
+            <div onclick="toggleMissedNotesBanner()" class="cursor-pointer px-2.5 py-1.5 flex items-center justify-between gap-2 hover:bg-red-950/50 transition-colors select-none">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="font-bold text-red-300 truncate">⚠️ ${missedList.length} Missing / Incomplete Note${missedList.length === 1 ? '' : 's'}</span>
+                <span class="text-[10px] text-red-200/80 bg-red-900/40 border border-red-500/30 px-1.5 py-0.5 rounded-md shrink-0">${isMissedNotesExpanded ? 'Hide ▴' : 'Tap to view ▾'}</span>
+              </div>
+              <button type="button" onclick="event.stopPropagation(); jumpToNextMissedEncounter()" class="shrink-0 px-2 py-1 rounded-lg bg-red-600/35 border border-red-500/50 text-[10px] font-semibold text-red-100 hover:bg-red-600/50">
+                Complete Next →
+              </button>
             </div>
-            <button type="button" onclick="jumpToNextMissedEncounter()" class="shrink-0 px-2 py-1 rounded-lg bg-red-600/30 border border-red-500/50 text-[10px] font-semibold text-red-200 hover:bg-red-600/40">
-              Complete Next →
-            </button>
+            ${isMissedNotesExpanded ? `
+              <div class="px-2.5 pb-2.5 pt-2 border-t border-red-500/30 bg-red-950/40 flex flex-col gap-1.5">
+                <span class="text-[10px] text-red-200/90">Tap any patient below to open their encounter:</span>
+                <div class="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto roster-scrollbar">${pillsHtml}</div>
+              </div>
+            ` : ''}
           `;
           missedBanner.classList.remove("hidden");
         } else {
+          isMissedNotesExpanded = false;
           missedBanner.classList.add("hidden");
+        }
+      }
+
+      // Render Collapsible Case DB Post-Op Cross-Reference Bar (Placed Below Main Roster & Collapsed by Default)
+      const auditBanner = document.getElementById("caseDbAuditBanner");
+      if (auditBanner) {
+        const matchedPostOps = (syncAudit && syncAudit.matched) ? syncAudit.matched : [];
+        const unmatchedPostOps = (syncAudit && syncAudit.unmatchedPostOps) ? syncAudit.unmatchedPostOps : [];
+
+        if (matchedPostOps.length > 0 || unmatchedPostOps.length > 0) {
+          let detailsHtml = "";
+          if (isPostOpAuditExpanded) {
+            let itemsHtml = "";
+            if (matchedPostOps.length > 0) {
+              itemsHtml += `<div class="space-y-1">` + matchedPostOps.map(item => {
+                const enc = item.enc;
+                const mc = item.caseMatch || enc.matchedCaseData || {};
+                const fullProc = formatCaseProcedureWithLaterality(mc) || mc.procedure || "Index Surgery";
+                const timing = computePostOpIntervalFromDates(mc.dos, currentClinicDate);
+                return `<div onclick="loadEncounterIntoWorkspace('${escapeHtml(enc.id)}')" class="cursor-pointer px-2 py-1 rounded-lg bg-emerald-950/60 border border-emerald-600/40 hover:border-emerald-400 flex flex-wrap items-center justify-between gap-1 text-[10px]">
+                  <div>
+                    <span class="font-bold text-emerald-200">✓ ${escapeHtml(enc.name)}</span>
+                    <span class="text-slate-300 ml-1">— s/p <b>${escapeHtml(fullProc)}</b> by Dr. Spencer Schulte, MD (DOS: ${escapeHtml(mc.dos || 'N/A')} · ${escapeHtml(timing.label)})</span>
+                    ${mc.implants ? `<span class="text-emerald-300/90 ml-1">| 🦾 ${escapeHtml(mc.implants)}</span>` : ''}
+                    ${mc.closure ? `<span class="text-slate-400 ml-1">| 🩹 ${escapeHtml(mc.closure)}</span>` : ''}
+                  </div>
+                  <span class="text-[9px] text-emerald-300 font-semibold">My Case DB ✓</span>
+                </div>`;
+              }).join("") + `</div>`;
+            }
+
+            if (unmatchedPostOps.length > 0) {
+              itemsHtml += `<div class="${matchedPostOps.length > 0 ? 'mt-1.5 pt-1.5 border-t border-emerald-800/40 ' : ''}space-y-1">` + unmatchedPostOps.map(enc => {
+                const attr = classifyUnmatchedPostOpAttribution(enc, currentClinicDate);
+                const tagLabel = attr.isSchulte ? "Dr. Schulte Post-Op →" : "Colleague Post-Op →";
+                return `<div onclick="loadEncounterIntoWorkspace('${escapeHtml(enc.id)}')" class="cursor-pointer px-2 py-1 rounded-lg bg-sky-950/50 border border-sky-500/40 hover:border-sky-400 flex flex-wrap items-center justify-between gap-1 text-[10px]">
+                  <div>
+                    <span class="font-bold text-sky-200">${attr.isSchulte ? '🦾' : '🤝'} ${escapeHtml(enc.name)}</span>
+                    <span class="text-slate-300 ml-1">— ${escapeHtml(attr.badgeText)}</span>
+                  </div>
+                  <span class="text-[9px] text-sky-300 font-semibold">${tagLabel}</span>
+                </div>`;
+              }).join("") + `</div>`;
+            }
+
+            detailsHtml = `
+              <div class="px-2.5 pb-2.5 pt-2 border-t border-emerald-500/30 bg-emerald-950/30 flex flex-col gap-1.5">
+                <div class="flex flex-wrap items-center justify-end gap-1.5">
+                  <button type="button" onclick="syncAllSavedClinicDatesWithCaseDB(true)" class="px-2 py-0.5 rounded bg-emerald-700/40 hover:bg-emerald-700/60 border border-emerald-500/50 text-[10px] font-semibold text-emerald-200">🔄 Re-Sync All Dates</button>
+                  <button type="button" onclick="toggleRegistryModal()" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[10px] font-semibold text-slate-200">🗄️ Open Case DB</button>
+                </div>
+                ${itemsHtml}
+              </div>
+            `;
+          }
+
+          auditBanner.innerHTML = `
+            <div onclick="togglePostOpAuditBanner()" class="cursor-pointer px-2.5 py-1.5 flex items-center justify-between gap-2 hover:bg-emerald-950/40 transition-colors select-none">
+              <span class="font-semibold text-emerald-300 text-[10px] truncate">🔗 Post-Op Case DB Summary: ${matchedPostOps.length} Matched${unmatchedPostOps.length > 0 ? ` · <span class="text-sky-300">${unmatchedPostOps.length} Additional</span>` : ''}</span>
+              <span class="text-[10px] text-emerald-200/80 bg-emerald-900/40 border border-emerald-500/30 px-1.5 py-0.5 rounded-md shrink-0">${isPostOpAuditExpanded ? 'Hide ▴' : 'View ▾'}</span>
+            </div>
+            ${detailsHtml}
+          `;
+          auditBanner.classList.remove("hidden");
+        } else {
+          isPostOpAuditExpanded = false;
+          auditBanner.classList.add("hidden");
         }
       }
 
