@@ -5750,7 +5750,7 @@ Extract and return ONLY valid JSON matching:
     }
 
     // Reference Blueprint Generator for Whole-Note Template Synthesis
-    function getTemplateReferenceBlueprint(moduleType, matchedCase = null) {
+    function getTemplateReferenceBlueprint(moduleType, matchedCase = null, dictationText = "") {
       const ptName = (document.getElementById("ptName") ? document.getElementById("ptName").value.trim() : "") || "[Patient Name]";
       const ageGender = (document.getElementById("ptAgeGender") ? document.getElementById("ptAgeGender").value.trim() : "") || "[Age/Gender]";
       let lat = (document.getElementById("lat") ? document.getElementById("lat").value.trim() : "") || "Right";
@@ -5943,19 +5943,27 @@ POSTOPERATIVE PLAN & REHABILITATION PROTOCOL:
       }
 
       if (moduleType === "op_primary_tka") {
-        const latUpper = lat.toUpperCase();
-        const latLower = lat.toLowerCase();
-        const icd = latLower === "left" ? "M17.12 (Left Knee Osteoarthritis)" : "M17.11 (Right Knee Osteoarthritis)";
+        const rawDict = dictationText || (document.getElementById("dictationBox") ? document.getElementById("dictationBox").value.trim() : "");
+        const tka = parseTkaDictationDetails(rawDict, ageGender, {});
+        const latUpper = tka.laterality.toUpperCase();
+        const latLower = tka.latLower;
+        const icd = tka.icd10;
+        const fixationParagraph = tka.isAllPressfit
+          ? `The trial components were removed. The bony surfaces of the distal femur and proximal tibia were thoroughly cleansed with copious pulsed lavage irrigation and inspected, confirming precise planar bone cuts and solid host bone stock suitable for biological press-fit fixation. The definitive Zimmer Biomet Persona ${tka.femurConstraint} size ${tka.femurSize} cementless porous femoral component and size ${tka.tibiaSize} cementless porous tibial baseplate were sequentially positioned and impacted into place using dedicated impaction instrumentation until seated flush against the prepared bone surfaces with rock-solid axial and rotational press-fit interference stability. No bone cement was utilized.`
+          : tka.isHybrid
+          ? `The trial components were removed. The bony surfaces were thoroughly cleansed with copious pulsed lavage irrigation and dried. The cementless porous ${tka.femurIsPressfit ? `size ${tka.femurSize} femoral component` : `size ${tka.tibiaSize} tibial baseplate`} was impacted directly into place achieving rock-solid press-fit interference stability without cement. High-viscosity bone cement was mixed and pressurized into the cancellous bone of the ${tka.femurIsPressfit ? `proximal tibia, and the definitive size ${tka.tibiaSize} tibial baseplate` : `distal femur, and the definitive size ${tka.femurSize} femoral component`} was seated and impacted into place with all extruded cement removed circumferentially.`
+          : `The trial components were removed. The bony surfaces were thoroughly cleansed with copious pulsed lavage irrigation and dried. High-viscosity bone cement with gentamycin/tobramycin was mixed and pressurized into the cancellous bone of the distal femur and proximal tibia. The definitive Zimmer Biomet Persona size ${tka.femurSize} femoral component and size ${tka.tibiaSize} tibial baseplate were seated and impacted into place. Extruded cement was meticulously removed circumferentially. The knee was brought into full extension with an insert spacer to maintain pressurized cement fixation until full polymerization.`;
+        const attestationFixationText = tka.isAllPressfit ? "press-fit component impaction" : tka.isHybrid ? "hybrid press-fit and cemented component fixation" : "pressurized cementation";
         return `DATE OF SURGERY: ${todayStr}
 
 PREOPERATIVE DIAGNOSIS:
-1. ${lat} Knee Osteoarthritis (${icd})
+1. ${tka.laterality} Knee Osteoarthritis (${icd})
 
 POSTOPERATIVE DIAGNOSIS:
-1. ${lat} Knee Osteoarthritis (${icd})
+1. ${tka.laterality} Knee Osteoarthritis (${icd})
 
 PROCEDURES PERFORMED:
-1. ${lat} Primary Total Knee Arthroplasty (CPT 27447)
+1. ${tka.laterality} Primary Total Knee Arthroplasty (CPT 27447)
 2. Intraosseous Regional Administration of Vancomycin Infusion (CPT 36680)
 
 LOCATION: Dwight D. Eisenhower Army Medical Center (DDEAMC) / RUMC
@@ -5970,10 +5978,10 @@ COMPLICATIONS: None immediately apparent
 FINDINGS: End-stage tricompartmental osteoarthritis of the ${latLower} knee with full-thickness articular cartilage loss, eburnated subchondral bone, marginal osteophytes, and associated varus deformity.
 
 IMPLANTS:
-- Femoral Component: Zimmer Biomet Persona CR, size [dictated size] (cemented)
-- Tibial Baseplate: Zimmer Biomet Persona Tibial Baseplate, size [dictated size] (cemented)
-- Articular Insert: Zimmer Biomet Persona MC (Medial Congruent) Polyethylene Insert, [dictated size] mm
-- Native patella retained; lateral facetectomy performed (or Persona 3-peg cemented all-polyethylene patella resurfaced if dictated)
+- Femoral Component: Zimmer Biomet Persona ${tka.femurConstraint}, size ${tka.femurSize} (${tka.femurFixationLabel})
+- Tibial Baseplate: Zimmer Biomet Persona Tibial Baseplate, size ${tka.tibiaSize} (${tka.tibiaFixationLabel})
+- Articular Insert: Zimmer Biomet Persona ${tka.polyType} Polyethylene Insert, ${tka.polyThickness} mm
+- Patella: ${tka.patellaText}
 
 INDICATIONS FOR SURGERY:
 This is a ${ageGender} who presented with chronic, severe ${latLower} knee pain refractory to extensive non-operative treatment (including oral anti-inflammatory and pain-relieving medications, formal physical therapy, activity modification, and intra-articular corticosteroid injections), resulting in progressive impairment of activities of daily living. Radiographic evaluation demonstrated end-stage bone-on-bone knee osteoarthritis with varus deformity. Surgical versus non-surgical options were discussed in detail with the patient, and together we decided it was best to proceed with a primary total knee arthroplasty with the goals of pain relief, restoration of stability, and functional improvement. All risks and benefits of surgery including bleeding, infection, instability, periprosthetic fracture, extensor mechanism disruption, neurovascular injury (including peroneal nerve injury), stiffness, ongoing pain, as well as medical and anesthesia-related complications were discussed with the patient and family, who elected to proceed.
@@ -5983,7 +5991,7 @@ Following correct identification of the patient and verification of the operativ
 
 Prior to incision, regional intraosseous antibiotic prophylaxis was administered by infusing 500 mg of Vancomycin diluted in 100 mL of normal saline directly into the proximal medial tibia utilizing an intraosseous needle catheter (CPT 36680).
 
-A standard midline longitudinal skin incision was made medial to the tibial tubercle and centered over the patella, carried sharply down to the extensor mechanism and knee joint capsule. Minimal subfascial flaps were created to preserve cutaneous blood supply. A midvastus capsular arthrotomy was performed. The deep medial collateral ligament (MCL) was subperiosteally elevated along the medial proximal tibial joint line to achieve adequate exposure.
+A standard midline longitudinal skin incision was made medial to the tibial tubercle and centered over the patella, carried sharply down to the extensor mechanism and knee joint capsule. Minimal subfascial flaps were created to preserve cutaneous blood supply. A ${tka.approachLabel} was performed. The deep medial collateral ligament (MCL) was subperiosteally elevated along the medial proximal tibial joint line to achieve adequate exposure.
 
 The native patella was everted and inspected. Extensive peripheral osteophytes were resected to decompress the extensor mechanism. The native patellar articular surface was retained and a lateral facetectomy was performed, re-establishing physiologic patellofemoral tracking without lateral tilt.
 
@@ -5993,20 +6001,20 @@ Attention was then turned to the proximal tibia. An extramedullary tibial alignm
 
 Extension gap was evaluated using spacer blocks and verified to be symmetric, parallel, and stable. Attention was then directed back to the femur for flexion gap preparation. A 4-in-1 femoral sizing and resection block was positioned referencing the anterior cortex and posterior condyles. Anterior, posterior, and chamfer resections were completed. Menisci were excised, the anterior cruciate ligament was resected, and the posterior cruciate ligament was preserved and balanced. Posterior femoral osteophytes and loose bodies were thoroughly debrided.
 
-The proximal tibia was prepared using the appropriate tibial sizing tray aligned with the junction of the medial and middle thirds of the tibial tubercle. The tibial keel punch was completed.
+The proximal tibia was prepared using the appropriate tibial sizing tray aligned with the junction of the medial and middle thirds of the tibial tubercle. The tibial keel/peg preparation was completed.
 
 Trial reduction was performed using the appropriate trial femoral component, trial tibial baseplate, and trial modular insert. The knee was taken through a full passive range of motion from complete extension (0°) to beyond 120° of flexion. Varus and valgus stability were verified in full extension, 30°, 60°, and 90° of flexion. Patellar tracking was assessed with the "no-thumb" technique and confirmed central tracking within the femoral trochlea without tilt or subluxation.
 
-The trial components were removed. The bony surfaces were thoroughly cleansed with copious pulsed lavage irrigation and dried. High-viscosity bone cement with gentamycin/tobramycin was mixed and pressurized into the cancellous bone of the distal femur and proximal tibia. The definitive femoral component and tibial baseplate were seated and impacted into place. Extruded cement was meticulously removed circumferentially. The knee was brought into full extension with an insert spacer to maintain pressurized cement fixation until full polymerization.
+${fixationParagraph}
 
-The definitive polyethylene articular insert was seated and locked securely into the tibial baseplate, with the locking mechanism confirmed intact.
+The definitive polyethylene articular insert (${tka.polyThickness} mm ${tka.polyType}) was seated and locked securely into the tibial baseplate, with the locking mechanism confirmed intact.
 
 The pneumatic tourniquet was deflated. Meticulous hemostasis was achieved using bipolar electrocautery. A periarticular cocktail of liposomal bupivacaine / ropivacaine was infiltrated into the posterior capsule, collateral ligaments, and periosteum.
 
 Layered anatomic wound closure was performed. The arthrotomy was reapproximated with a running heavy barbed absorbable suture (#1/#2 Stratafix). The deep fascial and subcutaneous layers were closed with 2-0 absorbable barbed sutures. The skin was closed with a running 3-0 subcuticular suture, reinforced with Sylke adhesive mesh and a sterile Aquacel Ag surgical dressing.
 
 ASSISTANT ATTESTATION:
-A qualified Physician Assistant (PA-C) was present and medically necessary throughout the procedure, assisting with limb positioning, retraction and surgical exposure, component trial reduction, pressurized cementation, and layered closure. Sponge, needle, and instrument counts were correct at the conclusion of the procedure.
+A qualified Physician Assistant (PA-C) was present and medically necessary throughout the procedure, assisting with limb positioning, retraction and surgical exposure, component trial reduction, ${attestationFixationText}, and layered closure. Sponge, needle, and instrument counts were correct at the conclusion of the procedure.
 
 POSTOPERATIVE PLAN & REHABILITATION PROTOCOL:
 1. Weight-Bearing: Weight-bearing as tolerated (WBAT) POD 0 on the operative lower extremity with walker.
@@ -6157,7 +6165,7 @@ ASSESSMENT & PLAN:
         ? `Matched Surgical Case DB Record: Patient=${matchedCase.patientName}, Age/Sex=${matchedCase.ageGender || "Adult"}, Procedure=${matchedProcWithLat}, DOS=${matchedCase.dos || "Prior"}${matchedApproachSegment}, Implants=${matchedCase.implants || "Documented"}, Closure=${resolvePostopClosureDisplay(matchedCase)}, PostOpProtocol=${matchedCase.postOpInstructions || "Routine"}, Alerts/Complications=${matchedCase.complications || "None"}`
         : "No prior Surgical Case DB record matched.";
 
-      const templateBlueprint = getTemplateReferenceBlueprint(moduleType, matchedCase);
+      const templateBlueprint = getTemplateReferenceBlueprint(moduleType, matchedCase, cleanTranscript);
       const currentPtName = (document.getElementById("ptName") ? document.getElementById("ptName").value.trim() : "") || "[Patient Name]";
       const currentAgeGender = (document.getElementById("ptAgeGender") ? document.getElementById("ptAgeGender").value.trim() : "") || "[Age/Gender]";
       const currentLat = (document.getElementById("lat") ? document.getElementById("lat").value.trim() : "") || "Right";
@@ -6208,10 +6216,10 @@ DR. SCHULTE'S CLINICAL & OPERATIVE PREFERENCES:
        * SPECIMEN: Resected articular bone and cartilage / soft tissue
        * COMPLICATIONS: None immediately apparent
        * FINDINGS: Comprehensive anatomic and pathologic findings
-       * IMPLANTS: List every dictated component with brand, model, size, and fixation (cemented vs press-fit). For Persona TKA: Femur (size, CR vs PS), Tibia (size, cemented), Poly Insert (thickness, MC vs CR/PS), and Patella (explicitly state whether native patella was retained with lateral facetectomy, or resurfaced with Persona 3-peg component).
+       * IMPLANTS: List EVERY dictated component with its EXACT dictated brand, model, size, and fixation (pressfit/cementless vs cemented — NEVER alter dictated component sizes and NEVER label pressfit/cementless components as cemented!). For Persona TKA: Femur (exact dictated size, CR vs PS, pressfit/cementless OR cemented as dictated), Tibia (exact dictated size, pressfit/cementless OR cemented as dictated), Poly Insert (exact dictated mm thickness, MC vs CR/PS), and Patella (explicitly state whether native patella was retained with lateral facetectomy, or resurfaced with Persona 3-peg component).
        * INDICATIONS FOR SURGERY: Rich narrative paragraph documenting failed non-operative modalities (>12 weeks PT, NSAIDs, injections), functional ADL impairment, radiographic severity, informed consent, and risk/benefit discussion.
-       * PROCEDURE IN DETAIL: Comprehensive step-by-step surgical narrative (10 to 15 full paragraphs) detailing: patient positioning, prophylactic IV & IO antibiotics (IO Vancomycin 500mg/100mL CPT 36680), surgical approach/exposure (midvastus or medial parapatellar), bone cuts/gap balancing, osteophyte debridement, trial reduction stability/ROM checks, patellar tracking (no-thumb technique), pressurized cementing in extension, definitive component locking, tourniquet release & hemostasis, periarticular cocktail, and meticulous layered Stratafix barbed suture closure with Sylke adhesive mesh and sterile Aquacel Ag dressing (only use Prineo or Prevena if explicitly dictated).
-       * ASSISTANT ATTESTATION: Formal statement documenting PA-C medically necessary surgical assistance.
+       * PROCEDURE IN DETAIL: Comprehensive step-by-step surgical narrative (10 to 15 full paragraphs) detailing: patient positioning, prophylactic IV & IO antibiotics (IO Vancomycin 500mg/100mL CPT 36680), surgical approach/exposure (midvastus or medial parapatellar), bone cuts/gap balancing, osteophyte debridement, trial reduction stability/ROM checks, patellar tracking (no-thumb technique), EXACT MATCHING COMPONENT FIXATION (if PRESSFIT / CEMENTLESS / UNCEMENTED is dictated, describe direct porous press-fit impaction with ZERO mention of bone cement mixing, cement pressurization, cement removal, or cement curing anywhere in the note; if CEMENTED, describe pressurized cementing in extension), definitive component locking, tourniquet release & hemostasis, periarticular cocktail, and meticulous layered Stratafix barbed suture closure with Sylke adhesive mesh and sterile Aquacel Ag dressing (only use Prineo or Prevena if explicitly dictated).
+       * ASSISTANT ATTESTATION: Formal statement documenting PA-C medically necessary surgical assistance (matching press-fit impaction vs cementation accurately).
        * POSTOPERATIVE PLAN & REHABILITATION PROTOCOL: Clear weight-bearing status (WBAT POD 0), DVT chemoprophylaxis (ASA 81mg BID), multimodal oral analgesia, PT, and 2-week follow-up.`;
 
       const userPromptText = `Active Template ID: "${moduleType}"
@@ -7753,7 +7761,7 @@ Generate and return ONLY the complete refined clinical note:`;
         `;
       } else if (type === "op_primary_tka") {
         html = `
-          <div class="grid grid-cols-2 gap-2">
+          <div class="grid grid-cols-3 gap-2">
             <div>
               <label class="text-[10px] text-slate-400 block mb-1">Constraint (Zimmer Biomet)</label>
               <select id="opTkaConst" onchange="assembleNote()" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-2 py-1.5 text-xs text-white">
@@ -7763,9 +7771,17 @@ Generate and return ONLY the complete refined clinical note:`;
               </select>
             </div>
             <div>
+              <label class="text-[10px] text-slate-400 block mb-1">Fixation (Auto-Detected)</label>
+              <select id="opTkaFixation" onchange="assembleNote()" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-2 py-1.5 text-xs text-white">
+                <option value="cemented">Cemented (Default)</option>
+                <option value="pressfit">Pressfit / Cementless</option>
+                <option value="hybrid">Hybrid (Pressfit Femur / Cemented Tibia)</option>
+              </select>
+            </div>
+            <div>
               <label class="text-[10px] text-slate-400 block mb-1">Patella Resurfacing</label>
               <select id="opTkaPatella" onchange="assembleNote()" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-2 py-1.5 text-xs text-white">
-                <option value="Unresurfaced (Lateral Facetectomy)">Native Retained / Lateral Facetectomy (Unresurfaced)</option>
+                <option value="Unresurfaced (Lateral Facetectomy)">Native Retained / Lateral Facetectomy</option>
                 <option value="Resurfaced (Persona 3-peg cemented)">Resurfaced (Persona 3-peg cemented)</option>
               </select>
             </div>
@@ -8639,51 +8655,117 @@ Generate and return ONLY the complete refined clinical note:`;
       const latLower = laterality.toLowerCase();
       const icd10 = laterality === "Left" ? "M17.12 (Left Knee Osteoarthritis)" : "M17.11 (Right Knee Osteoarthritis)";
 
-      // 3. Femoral Component
+      // 3. Femoral Component & Constraint
       let femurConstraint = "CR";
       if (/\bps\b|posterior\s+stabil/i.test(t)) femurConstraint = "PS";
       else if (/\bcps\b/i.test(t)) femurConstraint = "CPS";
       else if (/\bcr\b|cruciate\s+retain/i.test(t)) femurConstraint = "CR";
 
       let femurSize = "5";
-      const femurMatch = t.match(/(?:size\s*|femur\s*size\s*|femoral\s*size\s*|femur\s*)(\d{1,2}|[1-9])(?:\s*(?:cr|ps|cps))?\s*femur/i)
-        || t.match(/(?:size\s*)(\d{1,2}|[1-9])\s*(?:cr|ps|cps)/i)
-        || t.match(/femur\s*(?:size\s*)?(\d{1,2}|[1-9])/i);
-      if (femurMatch) {
-        femurSize = femurMatch[1];
+      const modWords = "(?:press[\\s-]*fit|cementless|uncemented|non[\\s-]*cemented|cemented|porous|trabecular|tm|persona|narrow|standard|std|cr|ps|cps|cruciate[\\s-]*retaining|posterior[\\s-]*stabilized)";
+      const femurRegexes = [
+        new RegExp(`(?:size\\s*|#\\s*|no\\.?\\s*)?(\\d{1,2}(?:\\s*(?:narrow|standard|n\\b))?)\\s*(?:${modWords}\\s+){0,4}fem(?:ur|oral(?:\\s+component)?)\\b`, "i"),
+        new RegExp(`fem(?:ur|oral(?:\\s+component)?)\\s*(?:is\\s+(?:a\\s+|an\\s+)?)?(?:${modWords}\\s+){0,4}(?:size\\s*|#\\s*|:\\s*|,\\s*size\\s*)?(\\d{1,2}(?:\\s*(?:narrow|standard|n\\b))?)\\b`, "i"),
+        new RegExp(`(?:size\\s+)(\\d{1,2}(?:\\s*(?:narrow|standard|n\\b))?)\\s*(?:${modWords}\\s+){0,2}(?:cr|ps|cps)\\b`, "i")
+      ];
+      for (const rx of femurRegexes) {
+        const m = t.match(rx);
+        if (m && m[1]) {
+          const numVal = parseInt(m[1], 10);
+          if (numVal >= 1 && numVal <= 12) {
+            femurSize = m[1].replace(/\s+/g, " ").trim();
+            break;
+          }
+        }
       }
 
-      // 4. Tibial Component
+      // 4. Tibial Component (Sizes A through J, allowing intervening words like pressfit/cementless/porous/keel)
       let tibiaSize = "E";
-      const tibiaMatch = t.match(/(?:size\s*|tibia\s*size\s*|tibial\s*size\s*)([A-J])\s*tibia/i)
-        || t.match(/\b([A-J])\s*tibia/i)
-        || t.match(/tibia\s*(?:size\s*)?([A-J])\b/i);
-      if (tibiaMatch) {
-        tibiaSize = tibiaMatch[1].toUpperCase();
+      const tibiaModWords = "(?:press[\\s-]*fit|cementless|uncemented|non[\\s-]*cemented|cemented|porous|trabecular|tm|persona|pegged|keeled|keel|stemmed)";
+      const tibiaRegexes = [
+        new RegExp(`(?:size\\s+)?([A-J])(?:\\s*-\\s*|\\s+(?:${tibiaModWords}\\s+){0,4})tibi(?:a|al(?:\\s+(?:baseplate|tray|component|plate))?)\\b`, "i"),
+        new RegExp(`tibi(?:a|al(?:\\s+(?:baseplate|tray|component|plate))?)\\s*(?:is\\s+(?:a\\s+|an\\s+)?)?(?:${tibiaModWords}\\s+){0,4}(?:size\\s*|:\\s*|,\\s*size\\s*)?([A-J])\\b`, "i"),
+        /\bsize\s+([A-J])\s+(?:baseplate|tray)\b/i
+      ];
+      for (const rx of tibiaRegexes) {
+        const m = t.match(rx);
+        if (m && m[1]) {
+          tibiaSize = m[1].toUpperCase();
+          break;
+        }
       }
 
-      // 5. Poly Insert
+      // 5. Poly Insert (strictly avoids stealing femoral size like "7 CR femur")
       let polyThickness = "10";
-      const polyThickMatch = t.match(/(\d{1,2}(?:\.\d)?)\s*(?:mm\s*)?(?:mc|cr|ps|poly|insert)/i)
-        || t.match(/(?:mc|cr|ps|poly|insert)\s*(\d{1,2}(?:\.\d)?)/i);
-      if (polyThickMatch) {
-        polyThickness = polyThickMatch[1];
+      const polyModWords = "(?:persona|vivacit-?e|e1|mc|medial\\s+congruent|cr|ps|cps|uc|ultracongruent|poly(?:ethylene)?|insert|liner|bearing)";
+      const polyRegexes = [
+        new RegExp(`\\b(\\d{1,2}(?:\\.\\d)?)\\s*(?:mm|millimeters?)\\s*(?:${polyModWords}\\s*){1,4}(?!\\s*fem)`, "i"),
+        /\b(?:size\s*)?(\d{1,2}(?:\.\d)?)\s*(?:mm\s*)?(?:(?:persona|vivacit-?e|mc|medial\s+congruent|cr|ps|cps|uc|ultracongruent)\s+){0,3}(?:poly(?:ethylene)?|insert|liner|bearing)\b/i,
+        /\b(?:size\s*)?(\d{1,2}(?:\.\d)?)\s*(?:mm\s*)?(?:mc|medial\s+congruent|cps|uc|ultracongruent)\b(?!\s*fem)/i,
+        /\b(?:poly(?:ethylene)?|insert|liner|bearing)\s*(?:thickness\s*|size\s*|:\s*|is\s+(?:a\s+)?)?(\d{1,2}(?:\.\d)?)\s*(?:mm|millimeters?)?\b/i
+      ];
+      for (const rx of polyRegexes) {
+        const m = t.match(rx);
+        if (m && m[1]) {
+          const val = parseFloat(m[1]);
+          if (val >= 8 && val <= 24) {
+            polyThickness = m[1];
+            break;
+          }
+        }
       }
 
       let polyType = "MC (Medial Congruent)";
       if (/\bmc\b|medial\s+congruent/i.test(t)) polyType = "MC (Medial Congruent)";
+      else if (/\bcps\b/i.test(t)) polyType = "CPS (Constrained Posterior Stabilized)";
       else if (/\bps\b|posterior\s+stabil/i.test(t)) polyType = "PS (Posterior Stabilized)";
       else if (/\bcr\b|cruciate\s+retain/i.test(t)) polyType = "CR (Cruciate Retaining)";
+
+      // 5b. Fixation Detection (Pressfit / Cementless vs Hybrid vs Cemented)
+      const fixSelect = document.getElementById("opTkaFixation") ? document.getElementById("opTkaFixation").value : "cemented";
+      const pressfitRx = /\b(?:press[\s-]*fit|cementless|uncemented|non[\s-]*cemented|porous[\s-]*coated|trabecular\s+metal|ingrowth)\b/i;
+      const cementedRx = /\b(?:cemented|bone\s+cement|cementation|pmma)\b/i;
+      const femurExplicitPressfit = /\b(?:press[\s-]*fit|cementless|uncemented|porous)\b[^.;,\n]{0,35}\bfem(?:ur|oral)\b|\bfem(?:ur|oral)\b[^.;,\n]{0,25}\b(?:press[\s-]*fit|cementless|uncemented|porous)\b/i.test(t);
+      const femurExplicitCemented = /\bcemented\b[^.;,\n]{0,35}\bfem(?:ur|oral)\b|\bfem(?:ur|oral)\b[^.;,\n]{0,25}\bcemented\b/i.test(t);
+      const tibiaExplicitPressfit = /\b(?:press[\s-]*fit|cementless|uncemented|porous|trabecular\s+metal)\b[^.;,\n]{0,35}\btibi(?:a|al)\b|\btibi(?:a|al)\b[^.;,\n]{0,25}\b(?:press[\s-]*fit|cementless|uncemented|porous|trabecular\s+metal)\b/i.test(t);
+      const tibiaExplicitCemented = /\bcemented\b[^.;,\n]{0,35}\btibi(?:a|al)\b|\btibi(?:a|al)\b[^.;,\n]{0,25}\bcemented\b/i.test(t);
+      const hasGeneralPressfit = pressfitRx.test(t);
+      const hasGeneralCemented = cementedRx.test(t);
+
+      let femurIsPressfit = fixSelect === "pressfit" || fixSelect === "hybrid";
+      let tibiaIsPressfit = fixSelect === "pressfit";
+
+      if (hasGeneralPressfit && !hasGeneralCemented) {
+        femurIsPressfit = true;
+        tibiaIsPressfit = true;
+      } else if (hasGeneralCemented && !hasGeneralPressfit) {
+        femurIsPressfit = false;
+        tibiaIsPressfit = false;
+      } else if (hasGeneralPressfit && hasGeneralCemented) {
+        // Hybrid case: both pressfit and cemented are explicitly mentioned in dictation
+        if (femurExplicitPressfit) femurIsPressfit = true;
+        else if (femurExplicitCemented) femurIsPressfit = false;
+        if (tibiaExplicitPressfit) tibiaIsPressfit = true;
+        else if (tibiaExplicitCemented) tibiaIsPressfit = false;
+      }
+
+      const isAllPressfit = femurIsPressfit && tibiaIsPressfit;
+      const isHybrid = femurIsPressfit !== tibiaIsPressfit;
+      const femurFixationLabel = femurIsPressfit ? "press-fit / cementless" : "cemented";
+      const tibiaFixationLabel = tibiaIsPressfit ? "press-fit / cementless" : "cemented";
 
       // 6. Patella
       const patSelect = document.getElementById("opTkaPatella") ? document.getElementById("opTkaPatella").value : "";
       const hasResurfaced = /\bresurfac|\b3-peg\b|\bpatella\s*(?:size\s*)?\d{2}\s*mm/i.test(t)
         || (patSelect && patSelect.includes("Resurfaced"));
+      const patellaIsPressfit = /\b(?:press[\s-]*fit|cementless|uncemented)\s+patella\b|\bpatella\s+(?:press[\s-]*fit|cementless|uncemented)\b/i.test(t);
       let patellaText = "Native patella retained; lateral facetectomy performed";
       if (hasResurfaced) {
         const patSizeMatch = t.match(/(\d{2})\s*mm\s*patella/i);
         const pSize = patSizeMatch ? `${patSizeMatch[1]} mm` : "32 mm";
-        patellaText = `Resurfaced with Zimmer Biomet Persona 3-peg cemented all-polyethylene patella (${pSize})`;
+        patellaText = patellaIsPressfit
+          ? `Resurfaced with Zimmer Biomet Persona cementless porous patella (${pSize})`
+          : `Resurfaced with Zimmer Biomet Persona 3-peg cemented all-polyethylene patella (${pSize})`;
       }
 
       // 7. Tourniquet & IO Vancomycin
@@ -8708,7 +8790,14 @@ Generate and return ONLY the complete refined clinical note:`;
         tibiaSize,
         polyThickness,
         polyType,
+        femurIsPressfit,
+        tibiaIsPressfit,
+        isAllPressfit,
+        isHybrid,
+        femurFixationLabel,
+        tibiaFixationLabel,
         hasResurfaced,
+        patellaIsPressfit,
         patellaText,
         noTourniquet,
         tourniquetMmHg,
@@ -9158,8 +9247,20 @@ POSTOPERATIVE PLAN & REHABILITATION PROTOCOL:
           : "";
 
         const patellaSection = tka.hasResurfaced
-          ? `The patella was everted and measured. The native patellar articular surface was resected using a freehand oscillating saw guide, ensuring symmetric bone resection. Three peg holes were drilled using the Persona patellar drill guide, and a ${tka.patellaText} was cemented in pressurized fashion.`
+          ? (tka.patellaIsPressfit
+            ? `The patella was everted and measured. The native patellar articular surface was resected using a freehand oscillating saw guide, ensuring symmetric bone resection. Peg holes were drilled using the Persona cementless patellar drill guide, and a ${tka.patellaText} was impacted into place with rigid press-fit stability.`
+            : `The patella was everted and measured. The native patellar articular surface was resected using a freehand oscillating saw guide, ensuring symmetric bone resection. Three peg holes were drilled using the Persona patellar drill guide, and a ${tka.patellaText} was cemented in pressurized fashion.`)
           : `The native patella was everted and inspected. Extensive peripheral osteophytes were resected to decompress the extensor mechanism. The native patellar articular surface was retained and a lateral facetectomy was performed, re-establishing physiologic patellofemoral tracking without lateral tilt.`;
+
+        const tibialPrepParagraph = tka.tibiaIsPressfit
+          ? `The proximal tibia was prepared using the appropriate size ${tka.tibiaSize} cementless tibial sizing tray aligned with the junction of the medial and middle thirds of the tibial tubercle. The press-fit tibial keel and fixation peg holes were prepared accurately without breaching the cortex.`
+          : `The proximal tibia was prepared using the appropriate size ${tka.tibiaSize} tibial sizing tray aligned with the junction of the medial and middle thirds of the tibial tubercle. The tibial keel punch was completed.`;
+
+        const fixationParagraph = tka.isAllPressfit
+          ? `The trial components were removed. The bony surfaces of the distal femur and proximal tibia were thoroughly cleansed with copious pulsed lavage irrigation and inspected, confirming precise planar bone cuts and solid host bone stock suitable for biological press-fit fixation. The definitive Zimmer Biomet Persona ${tka.femurConstraint} size ${tka.femurSize} cementless porous femoral component and size ${tka.tibiaSize} cementless porous tibial baseplate were sequentially positioned and impacted into place using dedicated impaction instrumentation until seated flush against the prepared bone surfaces with rock-solid axial and rotational press-fit interference stability without gap or motion. No bone cement was utilized.`
+          : tka.isHybrid
+          ? `The trial components were removed. The bony surfaces were thoroughly cleansed with copious pulsed lavage irrigation and dried. The cementless porous ${tka.femurIsPressfit ? `Zimmer Biomet Persona ${tka.femurConstraint} size ${tka.femurSize} femoral component` : `Zimmer Biomet Persona size ${tka.tibiaSize} tibial baseplate`} was impacted directly into place achieving rock-solid press-fit interference stability without cement. High-viscosity bone cement with gentamycin/tobramycin was mixed and pressurized into the cancellous bone of the ${tka.femurIsPressfit ? `proximal tibia, and the definitive size ${tka.tibiaSize} tibial baseplate` : `distal femur, and the definitive ${tka.femurConstraint} size ${tka.femurSize} femoral component`} was seated and impacted into place. All extruded cement was meticulously removed circumferentially and held under compression until full polymerization.`
+          : `The trial components were removed. The bony surfaces were thoroughly cleansed with copious pulsed lavage irrigation and dried. High-viscosity bone cement with gentamycin/tobramycin was mixed and pressurized into the cancellous bone of the distal femur and proximal tibia. The definitive Zimmer Biomet Persona ${tka.femurConstraint} size ${tka.femurSize} femoral component and size ${tka.tibiaSize} tibial baseplate were seated and impacted into place. Extruded cement was meticulously removed circumferentially. The knee was brought into full extension with an insert spacer to maintain pressurized cement fixation until full polymerization.`;
 
         const closureSection = (currentClosure && currentClosure !== "default")
           ? getClosureText()
@@ -9188,8 +9289,8 @@ COMPLICATIONS: None immediately apparent
 FINDINGS: End-stage tricompartmental osteoarthritis of the ${tka.latLower} knee with full-thickness articular cartilage loss, eburnated subchondral bone, marginal osteophytes, and associated varus deformity.${opCtx.abnormalities ? `\nDictated Operative Findings: ${opCtx.abnormalities}.` : ""}
 
 IMPLANTS:
-- Femoral Component: Zimmer Biomet Persona ${tka.femurConstraint}, size ${tka.femurSize} (cemented)
-- Tibial Baseplate: Zimmer Biomet Persona Tibial Baseplate, size ${tka.tibiaSize} (cemented)
+- Femoral Component: Zimmer Biomet Persona ${tka.femurConstraint}, size ${tka.femurSize} (${tka.femurFixationLabel})
+- Tibial Baseplate: Zimmer Biomet Persona Tibial Baseplate, size ${tka.tibiaSize} (${tka.tibiaFixationLabel})
 - Articular Insert: Zimmer Biomet Persona ${tka.polyType} Polyethylene Insert, ${tka.polyThickness} mm
 - Patella: ${tka.patellaText}${hasCustomManualImplants ? `\n- Additional Dictated / Tray Implants: ${manualImplantsVal}` : ""}
 
@@ -9209,20 +9310,20 @@ Attention was then turned to the proximal tibia. An extramedullary tibial alignm
 
 Extension gap was evaluated using spacer blocks and verified to be symmetric, parallel, and stable. Attention was then directed back to the femur for flexion gap preparation. A 4-in-1 femoral sizing and resection block was positioned referencing the anterior cortex and posterior condyles. Anterior, posterior, and chamfer resections were completed. Menisci were excised, the anterior cruciate ligament was resected, and the posterior cruciate ligament was preserved and balanced. Posterior femoral osteophytes and loose bodies were thoroughly debrided.
 
-The proximal tibia was prepared using the appropriate tibial sizing tray aligned with the junction of the medial and middle thirds of the tibial tubercle. The tibial keel punch was completed.
+${tibialPrepParagraph}
 
 Trial reduction was performed using the appropriate trial femoral component, trial tibial baseplate, and trial modular insert. The knee was taken through a full passive range of motion from complete extension (0°) to beyond 120° of flexion. Varus and valgus stability were verified in full extension, 30°, 60°, and 90° of flexion. Patellar tracking was assessed with the "no-thumb" technique and confirmed central tracking within the femoral trochlea without tilt or subluxation.
 
-The trial components were removed. The bony surfaces were thoroughly cleansed with copious pulsed lavage irrigation and dried. High-viscosity bone cement with gentamycin/tobramycin was mixed and pressurized into the cancellous bone of the distal femur and proximal tibia. The definitive femoral component and tibial baseplate were seated and impacted into place. Extruded cement was meticulously removed circumferentially. The knee was brought into full extension with an insert spacer to maintain pressurized cement fixation until full polymerization.
+${fixationParagraph}
 
-The definitive polyethylene articular insert was seated and locked securely into the tibial baseplate, with the locking mechanism confirmed intact.
+The definitive ${tka.polyThickness} mm ${tka.polyType} polyethylene articular insert was seated and locked securely into the tibial baseplate, with the locking mechanism confirmed intact.
 
 The pneumatic tourniquet was deflated. Meticulous hemostasis was achieved using bipolar electrocautery. A periarticular cocktail of liposomal bupivacaine / ropivacaine was infiltrated into the posterior capsule, collateral ligaments, and periosteum.
 
 ${closureSection}
 
 ASSISTANT ATTESTATION:
-${opCtx.attestation} Sponge, needle, and instrument counts were correct at the conclusion of the procedure.
+${tka.isAllPressfit ? opCtx.attestation.replace(/cementation/gi, "press-fit component impaction") : opCtx.attestation} Sponge, needle, and instrument counts were correct at the conclusion of the procedure.
 
 POSTOPERATIVE PLAN & REHABILITATION PROTOCOL:
 1. Weight-Bearing Status: ${opCtx.weightBearing || `Weight-bearing as tolerated (WBAT) immediately on the ${tka.latLower} lower extremity with a front-wheeled walker; physical therapy mobilization on postoperative day 0.`}
