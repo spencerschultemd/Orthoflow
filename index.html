@@ -4838,23 +4838,28 @@ ${enc.planSummary || 'Standard orthopedic management and follow-up protocol.'}`;
         }
         document.getElementById("screeningListText").value = packet;
       } else {
-        let listText = `CLINIC SCREENING 1-LINER ROSTER - ${currentClinicDate}\n`;
-        listText += `PROVIDER: Dr. Spencer Schulte, MD | DDEAMC\n`;
-        listText += `STATUS: ${exportedList.length} Exported | ${remainingList.length} Remaining | ${missedList.length} Flagged Incomplete\n`;
-        listText += `------------------------------------------------------------\n`;
+        let listText = `CLINIC 1-LINERS - ${currentClinicDate}\n`;
         if (encounters.length === 0) {
           listText += `No encounters queued for ${currentClinicDate}.`;
         } else {
           encounters.forEach((enc, idx) => {
-            const statusTag = enc.exported ? "✓ EXPORTED" : isEncounterMissedOrIncomplete(enc) ? "⚠️ INCOMPLETE" : (enc.stage || "Pre-Visit");
-            let line = `${idx + 1}. ${enc.name} (${enc.ageGender}) [${statusTag}] | ${enc.moduleLabel} | ${enc.planSummary}`;
-            if (enc.xrayFindings) line += ` | XR: ${enc.xrayFindings}`;
-            if (enc.ordersNeeded) line += ` | ⚡ NEEDS: ${enc.ordersNeeded}`;
-            listText += line + `\n`;
+            const ptName = String(enc.name || "Unnamed Patient").trim();
+            let ageSex = String(enc.ageGender || "").trim();
+            let cc = String(enc.planSummary || enc.visitReason || "").trim();
+            // Strip Case DB "| Implants: ... | Plan: ..." verbosity so chief complaint stays a clean 1-liner
+            if (/^s\/p\s+/i.test(cc) && cc.includes(" | Implants:")) {
+              cc = cc.split(" | Implants:")[0].trim();
+            }
+            // Strip any stray template placeholder or leading punctuation
+            cc = cc.replace(/^[-–—|:\s]*(?:Select\s+Template|Postop\s+clinic\s+note|Post-Op\s+Follow-Up)[-–—|:\s]*/i, "")
+                   .replace(/\s+/g, " ")
+                   .trim();
+            if (!cc) cc = "Orthopedic evaluation";
+            const ageSexPart = ageSex ? ` (${ageSex})` : "";
+            listText += `${idx + 1}. ${ptName}${ageSexPart} — ${cc}\n`;
           });
         }
-        listText += `------------------------------------------------------------`;
-        document.getElementById("screeningListText").value = listText;
+        document.getElementById("screeningListText").value = listText.trimEnd();
       }
     }
 
