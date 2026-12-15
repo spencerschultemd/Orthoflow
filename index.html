@@ -6130,6 +6130,32 @@ POSTOPERATIVE PLAN & REHABILITATION PROTOCOL:
 4. Follow-up in 2 weeks.`;
       }
 
+      if (moduleType === "sports") {
+        return `SPORTS MEDICINE & ORTHOPEDIC CLINICAL CONSULTATION
+PATIENT: ${ptName} | DEMOGRAPHICS: ${ageGender}
+DATE OF SERVICE: ${todayStr}
+ATTENDING SURGEON: Dr. Spencer Schulte, MD (Orthopedic Surgery)
+FACILITY: Eisenhower Army Medical Center (DDEAMC)
+
+CHIEF COMPLAINT & HISTORY OF PRESENT ILLNESS (HPI):
+[Write a thorough, comprehensive sports medicine consultation HPI integrating ALL dictated subjective history: chief complaint, affected joint/laterality, onset and mechanism of injury (ONLY as dictated — NEVER fabricate a pivot injury or pop), pain character, mechanical symptoms (locking/catching/instability), athletic/functional limitations, and prior treatments.]
+
+PHYSICAL EXAMINATION:
+[RETAIN ALL 4 structured exam bullets below — adapt with EVERY dictated finding, NEVER fabricate positive Lachman, Pivot Shift, McMurray, or other special tests unless explicitly dictated:]
+- Constitutional & Gait / Posture: Alert, oriented, in no acute distress; gait and general musculoskeletal posture evaluated.
+- Skin, Soft Tissue & Effusion: Skin intact over the affected joint without erythema, warmth, ecchymosis, or open lesions; swelling/effusion assessed per dictation.
+- Focused Musculoskeletal, ROM & Provocative Exam: [Integrate ALL dictated ROM, strength, tenderness, stability, and special testing findings accurately].
+- Distal Neurovascular Status: Distal pulses 2+ and symmetric; motor 5/5 and light touch sensation intact distally.
+
+DIAGNOSTIC IMAGING (PERSONAL REVIEW BY ATTENDING SURGEON):
+[Document ONLY X-rays, MRI, or other imaging findings actually dictated or reviewed — NEVER fabricate an ACL tear, meniscus tear, or unperformed MRI.]
+
+ASSESSMENT & PLAN:
+1. Clinical Impression: [Exact diagnosis strictly matching what was dictated — NEVER invent ACL/meniscus tear or ligamentous pathology unless dictated].
+2. Management Plan: [Exact conservative vs. surgical plan, physical therapy, medications, activity/profile recommendations, imaging orders, and follow-up as dictated].
+3. Counseling & Return Precautions: Discussed diagnosis, natural history, rehabilitation expectations, and explicit return precautions with patient.`;
+      }
+
       if (moduleType.startsWith("custom_")) {
         const idx = parseInt(moduleType.split("_")[1]);
         const customTmpl = (getCustomTemplates && getCustomTemplates()[idx]) ? getCustomTemplates()[idx] : null;
@@ -7647,23 +7673,27 @@ Generate and return ONLY the complete refined clinical note:`;
             <div>
               <label class="text-[10px] text-slate-400 block mb-1">Region</label>
               <select id="sportsRegion" onchange="assembleNote()" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-2 py-1.5 text-xs text-white">
-                <option value="Knee">Knee (ACL/Meniscus)</option>
-                <option value="Shoulder">Shoulder (Cuff/Labrum)</option>
+                <option value="Knee">Knee</option>
+                <option value="Shoulder">Shoulder</option>
+                <option value="Hip">Hip</option>
+                <option value="Ankle / Foot">Ankle / Foot</option>
+                <option value="Elbow">Elbow</option>
+                <option value="Musculoskeletal">Other Musculoskeletal</option>
               </select>
             </div>
             <div>
-              <label class="text-[10px] text-slate-400 block mb-1">Injury Mechanism</label>
-              <input id="sportsMech" oninput="assembleNote()" type="text" value="Non-contact pivot injury with audible pop & immediate effusion" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-2 py-1.5 text-xs text-white">
+              <label class="text-[10px] text-slate-400 block mb-1">Injury Mechanism (Optional)</label>
+              <input id="sportsMech" oninput="assembleNote()" type="text" value="" placeholder="Optional: e.g. twisting injury, running, insidious onset" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-2 py-1.5 text-xs text-white">
             </div>
           </div>
           <div class="grid grid-cols-2 gap-2">
             <div>
-              <label class="text-[10px] text-slate-400 block mb-1">Special Tests</label>
-              <input id="sportsTests" oninput="assembleNote()" type="text" value="Lachman 2B, Pivot Shift positive, McMurray medial line tenderness" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-2 py-1.5 text-xs text-white">
+              <label class="text-[10px] text-slate-400 block mb-1">Special Tests (Optional)</label>
+              <input id="sportsTests" oninput="assembleNote()" type="text" value="" placeholder="Optional: enter ONLY tests actually performed" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-2 py-1.5 text-xs text-white">
             </div>
             <div>
-              <label class="text-[10px] text-slate-400 block mb-1">MRI Review</label>
-              <input id="sportsMri" oninput="assembleNote()" type="text" value="Complete mid-substance ACL tear, medial meniscus tear" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-2 py-1.5 text-xs text-white">
+              <label class="text-[10px] text-slate-400 block mb-1">MRI / Imaging Review (Optional)</label>
+              <input id="sportsMri" oninput="assembleNote()" type="text" value="" placeholder="Optional: enter ONLY imaging findings reviewed" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-2 py-1.5 text-xs text-white">
             </div>
           </div>
         `;
@@ -9171,11 +9201,45 @@ ASSESSMENT & PLAN:
           : ` (following for ${effectiveColleagueSurgeon})`;
         note = `POST-OPERATIVE CLINICAL SURVEILLANCE NOTE (${interval.toUpperCase()})\nPATIENT: ${ptName} | DEMOGRAPHICS: ${ageGender}\nDATE: ${new Date().toLocaleDateString()}\nATTENDING SURGEON: Dr. Spencer Schulte, MD (Adult Reconstruction)\nHOSPITAL: DDEAMC\n\nINDEX SURGICAL HISTORY:\n${surgeonHistorySentence}${approach ? `\nSurgical Approach: ${approach}.` : ''}\nOperative Implants: ${implants}.${caseRec ? `\nIndex Closure: ${caseClosureText}` : ''}${caseComplications ? `\nCase Log Alert / Intra-Op Note: ${caseComplications}.` : ''}\n\nSUBJECTIVE / INTERVAL HISTORY & RECOVERY:\n${structHpi || clinicalNarrative || 'Patient reports well-managed discomfort, adhering to postoperative mobilization milestones and DVT chemoprophylaxis protocol, and tolerating prescribed physical therapy exercises.'}\n\nPHYSICAL EXAMINATION:\n- Surgical Incision: ${incEx}.\n- Focused Musculoskeletal & ROM Exam: ${romExamLine}\n- Neurovascular & DVT Screen: Calves soft, nontender, negative Homan's. Distal pulses (DP/PT) 2+ and symmetric. Motor and light touch sensation intact distally.\n\nRADIOGRAPHIC ASSESSMENT (PERSONAL REVIEW BY ATTENDING SURGEON):\n${preloadedXray ? `${preloadedXray.replace(/\.\s*$/, "")}. ` : ''}Orthogonal postoperative radiographs personally reviewed by Dr. Spencer Schulte, MD demonstrate anatomical component position, intact bone-implant interface without radiolucencies, and no hardware loosening or subsidence.${preloadedOrders ? `\nDay-Of Imaging / Orders: ${preloadedOrders}` : ''}\n\nASSESSMENT & PLAN:\n1. Status post ${proc}${dos && dos !== '[DOS]' ? ` (${dos})` : ''}${assessmentSurgeonTag} — progressing satisfactorily.\n2. Specific Plan & Precautions: ${structPlan || instructions}\n3. Return precautions (fever, wound drainage, calf swelling, acute pain) reviewed with patient.`;
       } else if (type === "sports") {
-        const reg = document.getElementById("sportsRegion") ? document.getElementById("sportsRegion").value : "Knee";
-        const mech = document.getElementById("sportsMech") ? document.getElementById("sportsMech").value : "Trauma";
-        const tests = document.getElementById("sportsTests") ? document.getElementById("sportsTests").value : "Positive";
-        const mri = document.getElementById("sportsMri") ? document.getElementById("sportsMri").value : "Pending";
-        note = `SPORTS MEDICINE CLINICAL CONSULTATION\nPATIENT: ${ptName} | DEMOGRAPHICS: ${ageGender}\nDATE: ${new Date().toLocaleDateString()}\nPROVIDER: Dr. Spencer Schulte, MD\n\nHISTORY OF PRESENT ILLNESS:\nEvaluation of acute ${reg} sports injury. Mechanism: ${mech}.${structHpi ? `\n${structHpi}` : ""}\n\nPHYSICAL EXAMINATION:\nTargeted provocative testing (${reg}): ${tests}.${structPe ? `\nFocused Exam Findings: ${structPe}` : ""}\nDistal neurovascular status intact.\n\nDIAGNOSTIC IMAGING:\nRadiographs and MRI review: ${preloadedXray ? `${preloadedXray} | ` : ''}${mri}.${preloadedOrders ? `\nOrders Needed: ${preloadedOrders}` : ''}\n\nASSESSMENT & PLAN:\n1. Acute ${reg} ligamentous / intra-articular pathology.\n2. Discussed conservative management with hinged bracing/PT vs arthroscopic surgical reconstruction.\n3. Plan: ${structPlan || instructions}`;
+        const reg = document.getElementById("sportsRegion") ? document.getElementById("sportsRegion").value : "Musculoskeletal";
+        const rawMech = document.getElementById("sportsMech") ? document.getElementById("sportsMech").value.trim() : "";
+        const rawTests = document.getElementById("sportsTests") ? document.getElementById("sportsTests").value.trim() : "";
+        const rawMri = document.getElementById("sportsMri") ? document.getElementById("sportsMri").value.trim() : "";
+        // Scrub any legacy hardcoded ACL/meniscus default strings saved in older encounters
+        const mech = /^Non-contact pivot injury with audible pop/i.test(rawMech) ? "" : rawMech;
+        const tests = /^Lachman 2B, Pivot Shift positive/i.test(rawTests) ? "" : rawTests;
+        const mri = /^Complete mid-substance ACL tear, medial meniscus tear$/i.test(rawMri) ? "" : rawMri;
+        const sportsHpi = (structHpi || clinicalNarrative)
+          ? `${ageGender} patient presents for orthopedic sports medicine evaluation (${reg}).\n${structHpi || clinicalNarrative}${mech ? `\nMechanism / Context: ${mech}.` : ""}`
+          : `${ageGender} patient presents for orthopedic sports medicine evaluation regarding the ${reg.toLowerCase()}.${mech ? ` Mechanism: ${mech}.` : ""}`;
+        const sportsImagingParts = [];
+        if (preloadedXray) sportsImagingParts.push(preloadedXray);
+        if (mri && (!preloadedXray || !preloadedXray.toLowerCase().includes(mri.toLowerCase()))) sportsImagingParts.push(`MRI Review: ${mri}`);
+        const sportsImagingText = sportsImagingParts.length > 0
+          ? `Personally reviewed and independently interpreted by Dr. Spencer Schulte, MD:\n- ${sportsImagingParts.join("\n- ")}`
+          : "Available diagnostic imaging and clinical records reviewed personally and independently interpreted by Dr. Spencer Schulte, MD.";
+        const sportsPlanText = structPlan || (!isDefaultInstructions ? rawInstructionsInput : "") || "Clinical management, activity modification, rehabilitation, and follow-up discussed with patient.";
+        note = `SPORTS MEDICINE & ORTHOPEDIC CLINICAL CONSULTATION
+PATIENT: ${ptName} | DEMOGRAPHICS: ${ageGender}
+DATE OF SERVICE: ${new Date().toLocaleDateString()}
+ATTENDING SURGEON: Dr. Spencer Schulte, MD (Orthopedic Surgery)
+FACILITY: Eisenhower Army Medical Center (DDEAMC)
+
+CHIEF COMPLAINT & HISTORY OF PRESENT ILLNESS (HPI):
+${sportsHpi}
+
+PHYSICAL EXAMINATION:
+- Constitutional & Gait: Alert, oriented, in no acute distress; gait and posture evaluated.
+- Skin, Soft Tissue & Effusion: Skin intact over the ${reg.toLowerCase()} without erythema, warmth, or open lesions; soft-tissue envelope and effusion assessed.
+- Focused ${reg} Examination:${structPe ? `\n  * Focused Exam Findings: ${structPe}` : ""}${tests ? `\n  * Special / Provocative Testing: ${tests}.` : ""}${!structPe && !tests ? "\n  * Range of motion, tenderness, strength, and joint stability evaluated." : ""}
+- Distal Neurovascular Status: Distal pulses 2+ and symmetric; motor 5/5 and light touch sensation intact distally.
+
+DIAGNOSTIC IMAGING (PERSONAL REVIEW BY ATTENDING SURGEON):
+${sportsImagingText}${preloadedOrders ? `\n- Orders / Further Workup: ${preloadedOrders}` : ""}
+
+ASSESSMENT & PLAN:
+1. Clinical Impression & Management: ${sportsPlanText}
+2. Counseling & Return Precautions: Discussed clinical findings, diagnostic imaging, conservative rehabilitation/activity modification versus further diagnostic or surgical options as applicable, and explicit return precautions with patient.`;
       } else if (type === "hip_fx") {
         const fxType = document.getElementById("hipFxType") ? document.getElementById("hipFxType").value : "Femoral Neck";
         const plan = document.getElementById("hipFxPlan") ? document.getElementById("hipFxPlan").value : "Hemiarthroplasty";
