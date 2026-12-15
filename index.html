@@ -5773,26 +5773,28 @@ FACILITY: Eisenhower Army Medical Center (DDEAMC)
 BILLING & CODING: ICD-10-CM: M17.11 (Right) / M17.12 (Left) / M17.0 (Bilateral) | Planned CPT: 27447 (Total Knee Arthroplasty) or 27446 (Unicompartmental Knee Arthroplasty) | MDM: Moderate-to-High | E/M Level: 99204 / 99214
 
 CHIEF COMPLAINT & HISTORY OF PRESENT ILLNESS (HPI):
-[Describe chronic, progressive knee pain, weight-bearing mechanical pain, startup stiffness, crepitus, effusion, and specific functional ADL limitations.]
-[If surgical candidate: document failed prior conservative management exhausting >12 weeks of oral NSAIDs/analgesics, physical therapy/quadriceps strengthening, and intra-articular injections.]
+[Write a thorough, comprehensive adult reconstruction consultation HPI (NEVER truncate to 1-2 short lines). Integrate ALL dictated history: patient demographics, laterality, onset/chronology, mechanical weight-bearing pain, startup stiffness, swelling/effusion, instability/crepitation, functional ADL limitations (walking tolerance, stairs, rising from chairs, sleep), and any pertinent concomitant complaints.]
+[Document ALL prior conservative treatments discussed or trialed (oral NSAIDs/acetaminophen, physical therapy/HEP, activity modification, bracing, intra-articular corticosteroid/viscosupplementation injections), including duration and degree of relief.]
 
 PHYSICAL EXAMINATION:
-- Alignment & Gait: Antalgic gait favoring operative side; coronal alignment without gross thrust.
-- Skin & Soft Tissue: Skin intact over anterior knee without erythema or open lesions; effusion assessment.
-- Knee Range of Motion & Stability:
-  * Active/Passive Arc of Motion: [Document flexion/extension ROM, e.g. 0° - 110°].
-  * Joint Line Tenderness: Compartmental joint line tenderness.
-  * Ligamentous Stability: Varus/valgus stability in extension and 30° flexion, Lachman, posterior drawer.
-- Distal Neurovascular Status: DP and PT pulses 2+ and symmetric; motor (EHL/TA/Gastroc) 5/5; light touch sensation intact; calves soft and nontender.
+[RETAIN ALL 4 structured exam bullets below — adapt with EVERY dictated measurement/finding, NEVER collapse into a 2-sentence stub:]
+- Constitutional, Alignment & Gait: Alert, oriented, in no acute distress. [Adapt gait and coronal varus/valgus alignment to dictation; default antalgic gait favoring affected knee without gross thrust].
+- Skin, Soft Tissue & Effusion: Skin intact over the ${lat.toLowerCase()} anterior knee without erythema, warmth, or open lesions; [adapt effusion/swelling and joint line osteophyte prominence to dictation].
+- ${lat} Knee Range of Motion, Tenderness & Stability:
+  * Active/Passive Arc of Motion: [Insert exact dictated ROM, e.g. 0° - 115°, or baseline 0° - 110° with terminal discomfort and crepitus].
+  * Joint Line Tenderness: [Document medial/lateral/patellofemoral tenderness per dictation].
+  * Ligamentous Stability: [Document varus/valgus stability at 0° and 30° flexion, Lachman/AP stability, and extensor mechanism integrity].
+- Distal Neurovascular Status: Dorsalis pedis (DP) and posterior tibial (PT) pulses 2+ and symmetric; motor (EHL/TA/Gastroc) 5/5; light touch sensation intact throughout L4-S1 distributions; calves soft and nontender.
 
 INDEPENDENT RADIOGRAPHIC INTERPRETATION (PERSONAL REVIEW BY ATTENDING SURGEON):
-Standing weight-bearing AP, lateral, Rosenberg, and Merchant/sunrise radiographs personally reviewed and independently interpreted by Dr. Spencer Schulte, MD: [Document joint space narrowing, subchondral sclerosis, osteophytes, and mechanical alignment].
+Standing weight-bearing AP, lateral, 45° flexion PA (Rosenberg), and Merchant/sunrise radiographs personally reviewed and independently interpreted by Dr. Spencer Schulte, MD: [Document exact dictated radiographic findings including joint space narrowing, subchondral sclerosis, osteophytes, and coronal alignment].
 
 MEDICAL DECISION MAKING (MDM), ASSESSMENT & PLAN:
-1. Diagnosis: [Tricompartmental / Medial compartment] osteoarthritis of the [Right / Left] knee.
+1. Diagnosis: [Tricompartmental / Medial compartment] osteoarthritis of the ${lat.toLowerCase()} knee.
 2. Treatment & Counseling:
    - If NON-OPERATIVE: Frame strictly around conservative management: activity modification, quadriceps-strengthening home exercise program / physical therapy, NSAIDs / acetaminophen as tolerated, bracing, or intra-articular injection. Review natural history. NEVER state indicated for joint arthroplasty or order pre-op surgical clearance.
-   - If SURGICAL CANDIDATE: Patient indicated for joint arthroplasty (CPT 27447 TKA or 27446 UKA); patient elects to proceed. Review surgical approach, multimodal analgesia (adductor canal block), rapid recovery, and comprehensive risks/alternatives. Preoperative surgical clearance initiated (dental clearance, glycemic optimization, multimodal DVT prophylaxis).`;
+   - If SURGICAL CANDIDATE (electing surgery now): Patient indicated for joint arthroplasty (CPT 27447 TKA or 27446 UKA); patient elects to proceed. Review surgical approach, multimodal analgesia (adductor canal block), rapid recovery, and comprehensive risks/alternatives. Preoperative surgical clearance initiated (dental clearance, glycemic optimization, multimodal DVT prophylaxis).
+   - If SURGICAL CANDIDATE CONSIDERING OPTIONS (wants time to think): Document clearly that patient is an appropriate candidate for joint arthroplasty, risks/benefits/alternatives were reviewed, and patient wishes to consider timing and contact clinic when ready to proceed.`;
       }
 
       if (moduleType === "new_hip" || moduleType.startsWith("new_hip")) {
@@ -5804,28 +5806,30 @@ FACILITY: Eisenhower Army Medical Center (DDEAMC)
 BILLING & CODING: ICD-10-CM: M16.11 (Right) / M16.12 (Left) / M16.0 (Bilateral) | Planned CPT: 27130 (Total Hip Arthroplasty) | MDM: Moderate-to-High | E/M Level: 99204 / 99214
 
 CHIEF COMPLAINT & HISTORY OF PRESENT ILLNESS (HPI):
-[Describe chronic, progressive hip pain, groin/thigh localization, startup pain, stair negotiation, and specific functional ADL limitations (shoes/socks, ambulation distance).]
-[If surgical candidate: document failed prior conservative management exhausting >12 weeks of oral NSAIDs/analgesics, physical therapy, and activity modification.]
+[Write a thorough, comprehensive adult reconstruction consultation HPI (NEVER truncate to 1-2 short lines). Integrate ALL dictated history: patient demographics, laterality, onset/chronology, anterior groin/thigh/buttock pain localization, stiffness, limp, weight-bearing/startup pain, functional ADL limitations (ambulation distance, stairs, shoes/socks, sleep), and any pertinent concomitant complaints.]
+[Document ALL prior conservative treatments discussed or exhausted (oral NSAIDs/analgesics, formal physical therapy/HEP, activity modification, assistive devices, intra-articular injections).]
 
 PHYSICAL EXAMINATION:
-- Constitutional & Gait: Alert, oriented; antalgic Trendelenburg-compensated gait.
-- Skin & Soft Tissue: Intact over hip without erythema, induration, or active infection.
-- Hip Range of Motion & Special Testing:
-  * Flexion: [Document flexion arc, e.g. 100° with groin pain].
-  * Flexion Contracture: [e.g. 0°].
-  * Internal Rotation at 90° Flexion: [Document IR, e.g. 5°–10° with mechanical block].
-  * External Rotation at 90° Flexion: [e.g. 25°].
-  * Provocative Tests: Stinchfield test, FADIR anterior impingement, log roll.
-- Distal Neurovascular Status: DP and PT pulses 2+ symmetric; motor (EHL/TA/Gastroc) 5/5; light touch sensation intact L2-S1; calves soft and nontender.
+[RETAIN ALL 4 structured exam bullets below — adapt with EVERY dictated measurement/finding, NEVER collapse into a 2-sentence stub:]
+- Constitutional & Gait: Alert, oriented, in no acute distress. [Adapt gait to dictation; default antalgic Trendelenburg-compensated gait favoring affected hip].
+- Skin & Soft Tissue Envelope: Skin intact over the ${lat.toLowerCase()} anterior/lateral hip without erythema, induration, sinus tracts, or active local skin infection.
+- ${lat} Hip Range of Motion & Special Testing:
+  * Flexion: [Insert dictated flexion arc, or baseline 100° with deep groin pain at terminal arc].
+  * Flexion Contracture: [Insert dictated value, or 0°].
+  * Internal Rotation at 90° Flexion: [Insert exact dictated IR, e.g. 5° with mechanical block and groin pain].
+  * External Rotation at 90° Flexion: [Insert exact dictated ER, e.g. 10° with end-range stiffness].
+  * Provocative Tests & Strength: [Adapt Stinchfield resisted SLR, anterior impingement (FADIR), log roll, and abductor strength to dictation].
+- Distal Neurovascular Status: Dorsalis pedis (DP) and posterior tibial (PT) pulses 2+ and symmetric; motor (EHL/TA/Gastroc) 5/5; light touch sensation intact throughout L2-S1 dermatomes; calves soft and nontender.
 
 INDEPENDENT RADIOGRAPHIC INTERPRETATION (PERSONAL REVIEW BY ATTENDING SURGEON):
-Standing AP Pelvis and hip radiographs personally reviewed and independently interpreted by Dr. Spencer Schulte, MD: [Document joint space loss, subchondral sclerosis, osteophytes, cyst formation, and femoral canal morphology].
+Standing AP Pelvis and ${lat.toLowerCase()} hip radiographs personally reviewed and independently interpreted by Dr. Spencer Schulte, MD: [Document exact dictated radiographic findings including joint space loss, subchondral sclerosis, osteophytes, subchondral cysts, and proximal femoral canal morphology].
 
 MEDICAL DECISION MAKING (MDM), ASSESSMENT & PLAN:
-1. Diagnosis: [Primary Osteoarthritis / AVN / Dysplasia] of the [Right / Left] hip.
+1. Diagnosis: [Primary Osteoarthritis / AVN / Dysplasia] of the ${lat.toLowerCase()} hip.
 2. Treatment & Counseling:
    - If NON-OPERATIVE: Frame strictly around conservative care: activity modification, physical therapy, NSAIDs / acetaminophen as tolerated, weight optimization, or intra-articular injection. Review natural history. NEVER state indicated for joint arthroplasty or order pre-op surgical clearance.
-   - If SURGICAL CANDIDATE: Patient indicated for joint arthroplasty (CPT 27130 Direct Anterior Total Hip Arthroplasty); patient elects to proceed. Review muscle-sparing Direct Anterior intermuscular interval, fluoroscopic guidance, rapid rehabilitation, and comprehensive risks/alternatives. Preoperative surgical clearance initiated (dental clearance, glycemic optimization, multimodal DVT prophylaxis).`;
+   - If SURGICAL CANDIDATE (electing surgery now): Patient indicated for joint arthroplasty (CPT 27130 Direct Anterior Total Hip Arthroplasty); patient elects to proceed. Review muscle-sparing Direct Anterior intermuscular interval, fluoroscopic guidance, rapid rehabilitation, and comprehensive risks/alternatives. Preoperative surgical clearance initiated (dental clearance, glycemic optimization, multimodal DVT prophylaxis).
+   - If SURGICAL CANDIDATE CONSIDERING OPTIONS (wants time to think): Document clearly that patient is an appropriate candidate for Direct Anterior THA, risks/benefits/alternatives were reviewed, and patient will contact clinic when ready to schedule.`;
       }
 
       if (moduleType === "postop") {
@@ -5865,31 +5869,35 @@ ASSESSMENT & PLAN:
       }
 
       if (moduleType === "painful_joint" || moduleType === "painful_tka" || moduleType === "painful_tha") {
-        return `EVALUATION OF THE PAINFUL / FAILED TOTAL JOINT ARTHROPLASTY
+        const jointTitle = moduleType === "painful_tha" ? "TOTAL HIP ARTHROPLASTY" : moduleType === "painful_tka" ? "TOTAL KNEE ARTHROPLASTY" : "TOTAL JOINT ARTHROPLASTY";
+        return `EVALUATION OF THE PAINFUL / FAILED ${jointTitle}
 PATIENT: ${ptName} | DEMOGRAPHICS: ${ageGender}
 DATE: ${todayStr}
 ATTENDING SURGEON: Dr. Spencer Schulte, MD (Adult Reconstruction)
+FACILITY: Eisenhower Army Medical Center (DDEAMC)
 
 SUBJECTIVE & INDEX HISTORY:
-Evaluation of painful joint arthroplasty. Chronology, onset of pain, startup pain vs pain at rest, weight bearing tolerance, instability or giving way.
+[Write a comprehensive revision/painful arthroplasty HPI (NEVER truncate to 1-2 short lines). Document index arthroplasty date/surgeon/side if mentioned, pain-free interval vs persistent pain since index surgery, character and location of pain (startup pain, weight-bearing mechanical pain, rest/night pain), instability/giving way/stiffness, functional ADL limitations, prior workup or treatments, and pertinent infectious red-flag review (fevers, chills, wound drainage, erythema, or recent bacteremia).]
 
 PHYSICAL EXAMINATION:
-- Surgical Incision: Well-healed surgical incision without sinus tract or active drainage.
-- Focused Musculoskeletal & ROM Exam: Range of motion, coronal/sagittal stability, provocative testing, and soft-tissue envelope.
-- Neurovascular Status: Distal pulses 2+; motor and sensation intact.
+[RETAIN ALL 4 structured exam bullets below — adapt with EVERY dictated finding/measurement, NEVER collapse into a 2-sentence stub:]
+- Constitutional & Gait: Alert, oriented, in no acute distress; [adapt gait mechanics and assistive device use to dictation].
+- Surgical Incision & Soft-Tissue Envelope: Well-healed prior surgical incision without erythema, warmth, induration, sinus tract, or active drainage; [adapt effusion/swelling or skin findings to dictation].
+- Focused Musculoskeletal, ROM & Stability Exam: [Integrate ALL dictated exam findings including active/passive ROM, extensor lag or abductor strength, coronal varus/valgus and sagittal/mid-flexion stability, provocative maneuvers (Stinchfield/FADIR for hip, joint line/patellar tracking for knee), and focal tenderness].
+- Distal Neurovascular & DVT Screen: Dorsalis pedis (DP) and posterior tibial (PT) pulses 2+ and symmetric; motor (EHL/TA/Gastroc) 5/5; light touch sensation intact distally; calves soft and nontender.
 
-RADIOGRAPHIC & IMAGING ASSESSMENT:
-Orthogonal weight-bearing radiographs evaluated for implant fixation, radiolucent lines, osteolysis, component positioning, and coronal/sagittal alignment.
+RADIOGRAPHIC & IMAGING ASSESSMENT (PERSONAL REVIEW BY ATTENDING SURGEON):
+Orthogonal weight-bearing radiographs personally reviewed and independently interpreted by Dr. Spencer Schulte, MD: [Integrate ALL dictated radiographic/CT/bone scan findings regarding implant fixation, radiolucent lines, osteolysis, aseptic loosening, component positioning/sizing, and coronal/sagittal alignment].
 
 PERIPROSTHETIC JOINT INFECTION (PJI) EXCLUSION WORKUP:
-- Serum Biomarkers: ESR, CRP, CBC.
-- Synovial Fluid Aspiration: Cell count, differential, gram stain, alpha-defensin, anaerobic/aerobic cultures.
+- Serum Biomarkers: [Document dictated ESR, CRP, CBC/WBC or note ordered/pending].
+- Synovial Fluid Aspiration: [Document dictated aspiration WBC, PMN %, alpha-defensin, cultures or note planned/not indicated].
 - Interpretation: Evaluated per ICM / MSIS diagnostic consensus criteria.
 
-PLAN:
-1. PJI exclusion / evaluation pending complete synovial fluid cultures.
-2. Reconstruction pathway (conservative optimization, isolated liner exchange, component revision, or staged PJI management).
-3. Specific Plan & Follow-Up.`;
+ASSESSMENT & PLAN:
+1. Clinical Impression: [Primary diagnosis — e.g., aseptic loosening, instability, arthrofibrosis, extensor mechanism dysfunction, or PJI exclusion].
+2. Diagnostic / PJI Exclusion Pathway: [Labs, synovial aspiration, advanced imaging/CT/mars MRI/scanogram as dictated].
+3. Reconstruction & Management Plan: [Specific conservative vs. revision arthroplasty pathway, surgical counseling, shared decision making, and follow-up plan].`;
       }
 
       if (moduleType === "op_da_tha") {
@@ -6190,7 +6198,10 @@ DR. SCHULTE'S CLINICAL & OPERATIVE PREFERENCES:
        * Everything introduced by "impression", "assessment", "assessment and plan", "plan", or describing clinical synthesis, workup, therapy changes, weight-bearing, injections, surgery decisions, or follow-up interval -> ASSESSMENT & PLAN ONLY (remove from HPI and replace/adapt the blueprint's plan points).
      - Also populate 'subjective_hpi', 'physical_exam', 'radiographic_findings', and 'assessment_and_plan' JSON fields strictly separated with the same clean boundaries (never put exam or impression text inside 'subjective_hpi').
   3. Retain the selected template's exact headings, structure, and professional cadence as demonstrated in the reference blueprint.
-  4. Adapt normal baseline exam findings to reflect dictated abnormalities (ROM, incision, stability, neurovascular status) while maintaining comprehensive documentation.
+  4. FULL CONSULTATION DEPTH — NEVER TRUNCATE HPI OR PHYSICAL EXAM (CRITICAL FOR NEW KNEE, NEW HIP, & PAINFUL JOINT EVALS):
+     - Do NOT output a bare 2-sentence HPI or collapse PHYSICAL EXAMINATION into 1–2 short prose sentences!
+     - HPI: Expand and polish all dictated subjective details into a thorough, hospital-grade consultation HPI (covering chief complaint, symptom character, functional ADL impact, index surgical history for painful joints, and prior conservative management).
+     - PHYSICAL EXAMINATION: ALWAYS preserve ALL structured multi-bullet exam sections from the blueprint (Constitutional & Gait, Skin / Incision & Soft Tissue, Focused ROM / Stability / Special Testing, Distal Neurovascular Status). Weave EVERY dictated exam finding and exact measurement (e.g., exact IR/ER degrees, knee ROM arc, varus/valgus stability, Stinchfield/FADIR, gait) into the matching bullets, and retain normal baseline exam statements for unremarkable/undictated standard domains without ever contradicting what was dictated.
   5. Honor non-operative vs. surgical candidate dispositions accurately:
      - If non-operative (PT, NSAIDs, weight loss, injection, deferring surgery, or visitDisposition="nonoperative"), frame the Assessment & Plan strictly around conservative care and NEVER mention surgical arthroplasty indication or pre-op surgical clearance.
      - If surgical candidate (signing up, consenting, scheduling, or waitlistSignup.signedUpForSurgery=true), include full surgical indication, shared decision making, risks, and pre-op clearance workup.
@@ -8927,24 +8938,26 @@ ASSESSMENT & PLAN:
         if (ir && ir !== "5°") hipMeasurements.push(`Internal rotation at 90° flexion ${ir}`);
         if (fc && fc !== "0°") hipMeasurements.push(`Flexion contracture ${fc}`);
 
+        const hasDictatedConservative = /\b(?:physical\s+therapy|\bpt\b|nsaid|anti-?inflam|injection|cortisone|steroid|exhausted|conservative|celebrex|meloxicam|ibuprofen|tylenol)\b/i.test(`${structHpi} ${combinedRawDictation}`);
         const hipHpiSection = structHpi
-          ? structHpi
+          ? `${ageGender} patient presents for comprehensive orthopedic evaluation of ${lat.toLowerCase()} hip pain secondary to ${eti}.\n${structHpi}\nSymptom Impact & Functional History: Symptoms impair weight-bearing tolerance, startup ambulation, stair negotiation, and daily functional activities.${hasDictatedConservative && !isSurgicalHip ? "\nPrior Conservative Management: Patient has trialed conservative nonoperative modalities as documented above with persistent limiting symptoms." : ""}`
           : isSurgicalHip
           ? `${ageGender} patient presents for comprehensive orthopedic evaluation of chronic, progressive, debilitating ${lat} hip pain secondary to end-stage ${eti}.
 ${clinicalNarrative ? `Clinical Summary: ${clinicalNarrative}\n` : ""}Symptom Severity & Functional ADL Impairment: Pain is localized deep in the ${lat} anterior groin and peritrochanteric region (>6 months duration), rated severe with weight-bearing, startup ambulation, and stair negotiation. Symptoms significantly restrict activities of daily living (ADLs), including ambulation tolerance (<1-2 blocks), donning shoes/socks, rising from a seated position, and restorative sleep.`
           : `${ageGender} patient presents for orthopedic evaluation of ${lat} hip pain (${eti}).${clinicalNarrative ? `\nClinical Summary: ${clinicalNarrative}` : ""}`;
 
-        const hipPeSection = structPe
-          ? `${structPe}${hipMeasurements.length ? `\n- Documented Measurements: ${hipMeasurements.join("; ")}.` : ""}`
-          : `- Constitutional & Gait: Alert, oriented, in no acute distress. Antalgic Trendelenburg-compensated gait favoring the ${lat} lower extremity.
-- Skin & Soft Tissue Envelope: Intact over the ${lat} anterior/lateral hip without erythema, induration, sinus tracts, or active local skin infection.
-- ${lat} Hip Range of Motion & Special Testing:
-  * Flexion: 100° with reproducible deep anterior groin pain at terminal arc.
-  * Flexion Contracture: ${fc}.
-  * Internal Rotation at 90° Flexion: ${ir} (markedly restricted with mechanical block and concordant groin pain).
-  * External Rotation at 90° Flexion: 25° with end-range stiffness.
-  * Provocative Tests: Positive Stinchfield resisted straight-leg raise; positive anterior impingement (FADIR) and log-roll groin pain; 4+/5 abductor strength.
-- Distal Neurovascular Status: Dorsalis pedis (DP) and posterior tibial (PT) pulses 2+ and symmetric. Motor (EHL/TA/Gastroc) 5/5 and sensation intact throughout L2-S1 dermatomes. Calves soft and nontender.`;
+        const dictatedIrMatch = structPe ? structPe.match(/(\d{1,3})\s*(?:°|degrees?)?\s*(?:of\s+)?(?:internal\s+rotation|\bir\b)|(?:internal\s+rotation|\bir\b)\s*(?:of\s*|is\s*|:?\s*)(\d{1,3})\s*(?:°|degrees?)?/i) : null;
+        const dictatedErMatch = structPe ? structPe.match(/(\d{1,3})\s*(?:°|degrees?)?\s*(?:of\s+)?(?:external\s+rotation|\ber\b)|(?:external\s+rotation|\ber\b)\s*(?:of\s*|is\s*|:?\s*)(\d{1,3})\s*(?:°|degrees?)?/i) : null;
+        const effectiveIr = (dictatedIrMatch && (dictatedIrMatch[1] || dictatedIrMatch[2])) ? `${dictatedIrMatch[1] || dictatedIrMatch[2]}°` : ir;
+        const effectiveEr = (dictatedErMatch && (dictatedErMatch[1] || dictatedErMatch[2])) ? `${dictatedErMatch[1] || dictatedErMatch[2]}°` : "25°";
+        const hipPeSection = `- Constitutional & Gait: Alert, oriented, in no acute distress. ${structPe && /normal\s+gait|non-?antalgic/i.test(structPe) ? "Non-antalgic gait." : `Antalgic gait favoring the ${lat.toLowerCase()} lower extremity.`}
+- Skin & Soft Tissue Envelope: Intact over the ${lat.toLowerCase()} anterior/lateral hip without erythema, induration, sinus tracts, or active local skin infection.
+- ${lat} Hip Range of Motion & Special Testing:${structPe ? `\n  * Focused Exam Findings: ${structPe}` : ""}
+  * Flexion: 100° with reproducible deep anterior groin pain at terminal arc; Flexion Contracture: ${fc}.
+  * Internal Rotation at 90° Flexion: ${effectiveIr} (restricted with concordant groin pain).
+  * External Rotation at 90° Flexion: ${effectiveEr} with end-range stiffness.
+  * Provocative Testing & Strength: Positive Stinchfield resisted straight-leg raise and anterior impingement (FADIR) reproduction; abductor strength evaluated.${hipMeasurements.length ? `\n  * Additional Measurements: ${hipMeasurements.join("; ")}.` : ""}
+- Distal Neurovascular Status: Dorsalis pedis (DP) and posterior tibial (PT) pulses 2+ and symmetric. Motor (EHL/TA/Gastroc) 5/5 and light touch sensation intact throughout L2-S1 dermatomes. Calves soft and nontender.`;
 
         const hipXrSection = preloadedXray
           ? `Standing AP Pelvis and ${lat} hip radiographs personally reviewed and independently interpreted by Dr. Spencer Schulte, MD:\n- Findings: ${preloadedXray}`
@@ -9017,22 +9030,21 @@ ${hipPlanSection}`;
         if (rom && rom !== "0° - 110°") kneeMeasurements.push(`ROM ${rom}`);
         if (stab && stab !== "Stable varus/valgus, intact ACL") kneeMeasurements.push(`Stability: ${stab}`);
 
+        const hasDictatedKneeCons = /\b(?:physical\s+therapy|\bpt\b|nsaid|anti-?inflam|injection|cortisone|steroid|euflexxa|gel|brace|exhausted|conservative|celebrex|meloxicam|ibuprofen|tylenol)\b/i.test(`${structHpi} ${combinedRawDictation}`);
         const kneeHpiSection = structHpi
-          ? structHpi
+          ? `${ageGender} patient presents for comprehensive orthopedic evaluation of ${lat.toLowerCase()} knee pain secondary to ${comp.toLowerCase()} osteoarthritis.\n${structHpi}\nSymptom Impact & Functional History: Patient experiences mechanical weight-bearing knee discomfort, startup stiffness, and functional limitations affecting ambulation, stairs, and daily activities.${hasDictatedKneeCons && !isSurgicalKnee ? "\nPrior Conservative Management: Patient has trialed conservative nonoperative modalities as documented above with persistent limiting symptoms." : ""}`
           : isSurgicalKnee
           ? `${ageGender} patient presents for orthopedic evaluation of chronic, progressive, debilitating ${lat} knee pain secondary to end-stage ${comp} osteoarthritis.
 ${clinicalNarrative ? `Clinical Summary: ${clinicalNarrative}\n` : ""}Symptom Severity & Functional ADL Impairment: Patient reports severe mechanical weight-bearing knee pain (>6 months duration), startup stiffness, painful crepitation, and recurrent joint effusion. Pain markedly limits activities of daily living (ADLs), including community ambulation (<1-2 blocks), ascending/descending stairs, rising from chairs, and sleep quality.`
           : `${ageGender} patient presents for orthopedic evaluation of ${lat} knee pain (${comp} osteoarthritis).${clinicalNarrative ? `\nClinical Summary: ${clinicalNarrative}` : ""}`;
 
-        const kneePeSection = structPe
-          ? `${structPe}${kneeMeasurements.length ? `\n- Documented Measurements: ${kneeMeasurements.join("; ")}.` : ""}`
-          : `- Alignment & Gait: Antalgic gait favoring the ${lat} knee; mild coronal deformity correctable to neutral without gross thrust.
-- Skin & Effusion: Skin intact over the ${lat} anterior knee without erythema or open lesions. Mild-to-moderate intra-articular effusion and joint line osteophyte prominence.
-- ${lat} Knee Range of Motion & Stability:
-  * Active/Passive Arc of Motion: ${rom} with painful terminal flexion/extension and audible patellofemoral/tibiofemoral crepitus.
-  * Joint Line Tenderness: Marked tenderness along the ${comp.toLowerCase()} compartment joint space.
-  * Ligamentous Stability: ${stab}.
-- Distal Neurovascular Status: DP and PT pulses 2+ and symmetric. Motor (EHL/TA/Gastroc) 5/5 and sensation intact throughout L4-S1 distributions. Calves soft and nontender.`;
+        const kneePeSection = `- Constitutional, Alignment & Gait: Alert, oriented, in no acute distress. ${structPe && /normal\s+gait|non-?antalgic/i.test(structPe) ? "Non-antalgic gait." : `Antalgic gait favoring the ${lat.toLowerCase()} knee; coronal alignment evaluated without gross thrust.`}
+- Skin, Soft Tissue & Effusion: Skin intact over the ${lat.toLowerCase()} anterior knee without erythema, warmth, or open lesions; joint effusion and osteophyte prominence evaluated.
+- ${lat} Knee Range of Motion, Tenderness & Stability:${structPe ? `\n  * Focused Exam Findings: ${structPe}` : ""}
+  * Active/Passive Arc of Motion: ${rom} with patellofemoral/tibiofemoral crepitus evaluated.
+  * Joint Line Tenderness: Compartmental tenderness assessed along the ${comp.toLowerCase()} joint line.
+  * Ligamentous Stability: ${stab}.${kneeMeasurements.length ? `\n  * Additional Measurements: ${kneeMeasurements.join("; ")}.` : ""}
+- Distal Neurovascular Status: Dorsalis pedis (DP) and posterior tibial (PT) pulses 2+ and symmetric. Motor (EHL/TA/Gastroc) 5/5 and light touch sensation intact throughout L4-S1 distributions. Calves soft and nontender.`;
 
         const kneeXrSection = preloadedXray
           ? `Standing weight-bearing ${lat} knee radiographs personally reviewed and independently interpreted by Dr. Spencer Schulte, MD:\n- Findings: ${preloadedXray}`
@@ -9088,8 +9100,42 @@ ${kneePlanSection}`;
         const pfi = document.getElementById("pfi") ? document.getElementById("pfi").value : "Interval";
         const labs = document.getElementById("pjiLabs") ? document.getElementById("pjiLabs").value : "Labs pending";
         const asp = document.getElementById("pjiAsp") ? document.getElementById("pjiAsp").value : "Aspiration pending";
-        const peLine = `\nPHYSICAL EXAMINATION:\n${structPe || "Well-healed surgical incision without sinus tract or active drainage; range of motion, coronal/sagittal stability, and distal neurovascular status evaluated."}\n`;
-        note = `EVALUATION OF THE PAINFUL / FAILED TOTAL JOINT ARTHROPLASTY\nPATIENT: ${ptName} | DEMOGRAPHICS: ${ageGender}\nDATE: ${new Date().toLocaleDateString()}\nATTENDING SURGEON: Dr. Spencer Schulte, MD (Adult Reconstruction)\n\nSUBJECTIVE & INDEX HISTORY:\nEvaluation of painful ${joint}. Course: ${pfi}.\n${clinicalNarrative ? `Clinical History: ${clinicalNarrative}\n` : ""}Instability, startup discomfort, and functional decline evaluated. No acute bacteremia or wound breakdown reported.\n${peLine}\nRADIOGRAPHIC & IMAGING ASSESSMENT:\n${preloadedXray || 'Orthogonal weight-bearing radiographs evaluated for implant fixation, osteolysis, and coronal/sagittal alignment.'}${preloadedOrders ? `\nDay-Of Workup / Orders: ${preloadedOrders}` : ''}\n\nPERIPROSTHETIC JOINT INFECTION (PJI) EXCLUSION WORKUP:\n- Serum Biomarkers: ${labs}\n- Synovial Fluid Aspiration: ${asp}\n- Interpretation: Evaluated per ICM / MSIS diagnostic criteria.\n\nPLAN:\n1. Rule out indolent PJI pending complete synovial cultures.\n2. Surgical reconstruction pathway (isolated liner exchange vs revision arthroplasty) tailored to culture and mechanical findings.\n3. Specific Plan: ${structPlan || instructions}`;
+        const isPainfulHip = type === "painful_tha" || /\b(?:hip|tha)\b/i.test(joint);
+        const painfulHpiText = (structHpi || clinicalNarrative)
+          ? `${ageGender} patient presents for comprehensive adult reconstruction evaluation of a painful ${joint} (Course / Pain-Free Interval: ${pfi}).\n${structHpi || clinicalNarrative}\nSymptom Characterization & Red-Flag Review: Mechanical startup discomfort, weight-bearing pain, functional decline, and prosthetic stability evaluated. Patient denies fevers, chills, night sweats, acute wound drainage, or recent bacteremia unless otherwise specified above.`
+          : `${ageGender} patient presents for comprehensive adult reconstruction evaluation of a painful ${joint} (Course / Pain-Free Interval: ${pfi}). Instability, startup discomfort, weight-bearing pain, and functional decline evaluated. No acute bacteremia, fevers, or wound breakdown reported.`;
+        const jointSpecificExamBullet = isPainfulHip
+          ? `  * Hip Motion & Special Testing: Hip flexion, internal/external rotation, Stinchfield resisted straight-leg raise, log-roll groin pain, abductor strength, and clinical leg lengths evaluated.`
+          : `  * Knee Motion & Stability: Active/passive arc of motion${localCues.kneeROM ? ` (${localCues.kneeROM})` : ""}, extensor mechanism integrity, coronal varus/valgus stability in extension and 30° flexion, mid-flexion/AP stability, and patellar tracking evaluated.`;
+        const peSection = `PHYSICAL EXAMINATION:
+- Constitutional & Gait: Alert, oriented, in no acute distress; gait mechanics and weight-bearing tolerance evaluated.
+- Surgical Incision & Soft-Tissue Envelope: Prior surgical incision inspected — well-healed without erythema, warmth, induration, sinus tract, or active drainage; periarticular soft tissues and effusion assessed.
+- Focused ${joint} Examination:${structPe ? `\n  * Focused Exam Findings: ${structPe}` : ""}
+${jointSpecificExamBullet}
+- Distal Neurovascular & DVT Screen: Dorsalis pedis (DP) and posterior tibial (PT) pulses 2+ and symmetric. Motor (EHL/TA/Gastroc) 5/5 and light touch sensation intact distally. Calves soft and nontender.`;
+        note = `EVALUATION OF THE PAINFUL / FAILED ${isPainfulHip ? "TOTAL HIP ARTHROPLASTY" : "TOTAL KNEE ARTHROPLASTY"}
+PATIENT: ${ptName} | DEMOGRAPHICS: ${ageGender}
+DATE: ${new Date().toLocaleDateString()}
+ATTENDING SURGEON: Dr. Spencer Schulte, MD (Adult Reconstruction)
+FACILITY: Eisenhower Army Medical Center (DDEAMC)
+
+SUBJECTIVE & INDEX HISTORY:
+${painfulHpiText}
+
+${peSection}
+
+RADIOGRAPHIC & IMAGING ASSESSMENT (PERSONAL REVIEW BY ATTENDING SURGEON):
+${preloadedXray ? `Personally reviewed and independently interpreted by Dr. Spencer Schulte, MD: ${preloadedXray}` : 'Orthogonal weight-bearing radiographs personally reviewed and independently interpreted by Dr. Spencer Schulte, MD; evaluated for implant fixation, radiolucent lines, osteolysis, aseptic loosening, and coronal/sagittal alignment.'}${preloadedOrders ? `\n- Day-Of Workup / Orders: ${preloadedOrders}` : ''}
+
+PERIPROSTHETIC JOINT INFECTION (PJI) EXCLUSION WORKUP:
+- Serum Biomarkers: ${labs}
+- Synovial Fluid Aspiration: ${asp}
+- Interpretation: Evaluated per ICM / MSIS diagnostic consensus criteria.
+
+ASSESSMENT & PLAN:
+1. Clinical Evaluation & PJI Exclusion: Rule out indolent periprosthetic joint infection per ICM/MSIS criteria with serologies and synovial fluid analysis as indicated.
+2. Reconstruction Pathway: Discussed conservative optimization versus revision arthroplasty pathway tailored to diagnostic workup, culture results, and mechanical/radiographic findings.
+3. Specific Plan & Follow-Up: ${structPlan || instructions}`;
       } else if (type === "postop") {
         const procInputVal = document.getElementById("postopIndexProc") ? document.getElementById("postopIndexProc").value.trim() : "";
         const dosInputVal = document.getElementById("postopIndexDos") ? document.getElementById("postopIndexDos").value.trim() : "";
