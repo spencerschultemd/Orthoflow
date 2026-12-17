@@ -5247,6 +5247,114 @@ Extract and return ONLY valid JSON matching:
       );
     }
 
+    function detectInClinicJointProcedure(rawText, moduleType = "") {
+      const text = String(rawText || "").trim();
+      if (!text) return { clinicProcType: "none", injectionTargetJoint: "", clinicProcDetails: "" };
+
+      const sentences = text.split(/(?<=[.!?\n])\s+|\r?\n+/);
+      let detectedType = "none";
+      let matchedSentence = "";
+
+      const activeInjectionRx = /\b(?:provid(?:ed|ing)|gav(?:e|ing)|perform(?:ed|ing)|administer(?:ed|ing)|did|done|complet(?:ed|ing)|proceed(?:ed|ing)\s+with|deliver(?:ed|ing)|receiv(?:ed|ing))\b[^.;\n]{0,70}\b(?:(?:intra-?articular\s+)?(?:cortico)?steroid|cortisone|kenalog|triamcinolone|depo-?medrol|methylprednisolone|joint|knee|hip|shoulder|visco\w*|hyaluronic|euflexxa|synvisc|durolane|gel)\s+injection\b|\binject(?:ed|ing)\s+(?:the\s+|his\s+|her\s+|their\s+|patient'?s\s+)?(?:(?:right|left|bilateral)\s+)?(?:knee|hip|shoulder|joint|bursa|trochanteric\s+bursa|subacromial)\b|\b(?:cortico)?steroid\s+injection\s+(?:was\s+)?(?:performed|given|provided|administered|completed)\b|\b(?:visco\w*|hyaluronic|euflexxa|synvisc|durolane|gel)\s+(?:injection|shot)\s+(?:was\s+)?(?:performed|given|provided|administered|completed|today)\b/i;
+      const activeAspirationRx = /\b(?:perform(?:ed|ing)|did|complet(?:ed|ing)|proceed(?:ed|ing)\s+with)\b[^.;\n]{0,50}\b(?:joint\s+aspiration|arthrocentesis|synovial\s+(?:fluid\s+)?aspiration|aspirat(?:ed|ion))\b|\baspirat(?:ed|ing)\s+(?:the\s+|his\s+|her\s+|their\s+)?(?:(?:right|left|bilateral)\s+)?(?:knee|hip|joint)\b/i;
+      const systemicImRx = /\b(?:intramuscular|\bim\b)\s+(?:toradol|ketorolac|injection|steroid|kenalog)\b/i;
+      const purelyFutureOrPastRx = /\b(?:prior|previous|past|exhausted|failed|months?\s+ago|years?\s+ago|weeks?\s+ago|history\s+of|consider(?:ed|ing)?\s+(?:an?\s+)?injection|discussed\s+(?:an?\s+)?injection|may\s+benefit\s+from|option\s+of\s+(?:an?\s+)?injection|order(?:ed|ing)?\s+(?:an?\s+)?(?:ultrasound|fluoro|us)[\s-]*guided)\b/i;
+      const strongTodayVerbRx = /\b(?:provid(?:ed|ing)|gav(?:e|ing)|perform(?:ed|ing)|administer(?:ed|ing)|proceeded\s+with|injected|aspirated|today)\b/i;
+
+      for (const s of sentences) {
+        const sent = s.trim();
+        if (!sent || systemicImRx.test(sent)) continue;
+        if (activeAspirationRx.test(sent)) {
+          if (!purelyFutureOrPastRx.test(sent) || strongTodayVerbRx.test(sent)) {
+            detectedType = "asp_pji";
+            matchedSentence = sent;
+            break;
+          }
+        }
+        if (activeInjectionRx.test(sent)) {
+          if (!purelyFutureOrPastRx.test(sent) || strongTodayVerbRx.test(sent)) {
+            if (/\b(?:euflexxa|synvisc|durolane|hyaluronic|visco\w*|gel\s+(?:shot|injection))\b/i.test(sent)) {
+              detectedType = "visco_20610";
+            } else if (/\b(?:ultrasound|us[\s-]*guided|fluoroscop\w*|image[\s-]*guided)\b/i.test(sent)) {
+              detectedType = "inj_20611";
+            } else {
+              detectedType = "inj_20610";
+            }
+            matchedSentence = sent;
+            break;
+          }
+        }
+      }
+
+      if (detectedType === "none") {
+        return { clinicProcType: "none", injectionTargetJoint: "", clinicProcDetails: "" };
+      }
+
+      // Resolve target joint & laterality from matched sentence, full dictation, or active template
+      const src = matchedSentence || text;
+      let lat = "";
+      if (/\bbilateral\b/i.test(src) || moduleType === "new_knee_bilat" || moduleType === "new_hip_bilat") lat = "Bilateral";
+      else if (/\bleft\b/i.test(src) || moduleType === "new_knee_left" || moduleType === "new_hip_left") lat = "Left";
+      else if (/\bright\b/i.test(src) || moduleType === "new_knee_right" || moduleType === "new_hip_right") lat = "Right";
+      else if (/\bleft\b/i.test(text) && !/\bright\b/i.test(text)) lat = "Left";
+      else if (/\bright\b/i.test(text) && !/\bleft\b/i.test(text)) lat = "Right";
+      else lat = (document.getElementById("lat") ? document.getElementById("lat").value : "") || "Right";
+
+      let joint = "";
+      if (/\bknee\b/i.test(src) || moduleType.startsWith("new_knee") || moduleType === "painful_tka") joint = lat === "Bilateral" ? "Knees" : "Knee";
+      else if (/\bhip\b/i.test(src) || moduleType.startsWith("new_hip") || moduleType === "painful_tha") joint = lat === "Bilateral" ? "Hips" : "Hip";
+      else if (/\bshoulder\b|\bsubacromial\b|\bglenohumeral\b/i.test(src)) joint = "Shoulder";
+      else if (/\btrochanter/i.test(src)) joint = "Trochanteric Bursa";
+      else if (/\bankle\b/i.test(src)) joint = "Ankle";
+      else joint = "Major Joint";
+
+      return {
+        clinicProcType: detectedType,
+        injectionTargetJoint: `${lat} ${joint}`.trim(),
+        clinicProcDetails: ""
+      };
+    }
+
+    function buildInClinicProcedureNoteBlock(procType, jointLabel, rawProcDetails) {
+      if (!procType || procType === "none") return "";
+      const isGuided = procType === "inj_20611";
+      const isAspiration = procType === "asp_pji";
+      const cptProc = isGuided
+        ? "20611 (Arthrocentesis, aspiration and/or injection, major joint or bursa; WITH ultrasound guidance, with permanent recording and reporting)"
+        : "20610 (Arthrocentesis, aspiration and/or injection, major joint or bursa; without ultrasound guidance)";
+      const procName = isAspiration
+        ? "Diagnostic Joint Aspiration / Arthrocentesis"
+        : procType === "visco_20610"
+        ? "Intra-Articular Viscosupplementation (Hyaluronic Acid) Injection"
+        : isGuided
+        ? "Image-Guided Intra-Articular Corticosteroid Injection"
+        : "Intra-Articular Corticosteroid Injection";
+      const targetJoint = String(jointLabel || "Major Joint").trim();
+      const jointLower = targetJoint.toLowerCase();
+      const approachText = isGuided
+        ? `Real-time ultrasound/fluoroscopic guidance used to localize the ${targetJoint} joint space and confirm intra-articular needle placement; permanent image recorded in the chart.`
+        : /knee/.test(jointLower)
+        ? `Landmark-guided superolateral (suprapatellar) approach with the knee in extension.`
+        : /hip/.test(jointLower)
+        ? `Landmark-guided anterior/anterolateral approach to the hip joint.`
+        : /shoulder|glenohumeral|subacromial/.test(jointLower)
+        ? `Landmark-guided posterior approach.`
+        : `Landmark-guided approach using palpable bony anatomy.`;
+      const procDetails = (rawProcDetails && String(rawProcDetails).trim())
+        || CLINIC_PROC_DEFAULT_DETAILS[procType]
+        || `${DEFAULT_CORTICOSTEROID_COCKTAIL} administered under strict aseptic technique`;
+
+      return `\n\n============================================================
+IN-CLINIC PROCEDURE NOTE (CPT 20610 / 20611)
+- Procedure & CPT Code: ${procName} — CPT ${cptProc}
+- Target Joint & Laterality: ${targetJoint}
+- Informed Consent & Time-Out: Risks, benefits, and alternatives (infection, bleeding, post-injection flare, skin depigmentation/fat atrophy, transient hyperglycemia, neurovascular injury) were reviewed; the patient voiced understanding and provided verbal consent. A formal procedural time-out verified correct patient, procedure, site, and laterality.
+- Sterile Preparation & Aseptic Technique: Skin overlying the ${targetJoint} was prepped with Chlorhexidine Gluconate (ChloraPrep) and allowed to dry; strict aseptic no-touch technique maintained throughout. Topical ethyl chloride vapocoolant used for skin anesthesia.
+- Approach / Guidance: ${approachText}
+- ${isAspiration ? "Aspirate Details" : "Injectate Details"}: ${procDetails}.
+- Post-Procedure Tolerance & Neurovascular Check: Patient tolerated the procedure well without immediate complication. Hemostasis achieved and sterile adhesive bandage applied. Distal neurovascular status intact post-procedure (motor, sensation, and capillary refill at baseline). Post-procedure instructions reviewed (ice, relative rest 24–48 hours, monitor blood glucose if diabetic) with return precautions for fever, increasing pain, redness, warmth, or swelling.`;
+    }
+
     function extractLocalClinicalCues(rawText) {
       const text = String(rawText || "").trim();
       const s = activeStructuredSections || {};
@@ -5259,6 +5367,8 @@ Extract and return ONLY valid JSON matching:
       const op = (s.operative_details || "").trim();
       const romMatch = text.match(/\b(\d{1,2})\s*(?:°|degrees?)?\s*(?:to|-)\s*(\d{2,3})\s*(?:°|degrees?)?\b/i);
       const kneeROM = romMatch ? `${romMatch[1]}° - ${romMatch[2]}°` : "";
+      const activeMod = document.getElementById("templateSelect") ? document.getElementById("templateSelect").value : "";
+      const detectedProc = detectInClinicJointProcedure(text, activeMod);
       const summaryBase = plan || hpi || text;
       return {
         formFieldUpdates: {},
@@ -5273,6 +5383,8 @@ Extract and return ONLY valid JSON matching:
         planSummary: plan,
         operative_details: op,
         kneeROM,
+        clinicProcType: detectedProc.clinicProcType,
+        injectionTargetJoint: detectedProc.injectionTargetJoint,
         oneLinerSummary: summaryBase.length > 140 ? summaryBase.slice(0, 137) + "..." : summaryBase,
         one_liner_summary: summaryBase.length > 140 ? summaryBase.slice(0, 137) + "..." : summaryBase
       };
@@ -5386,8 +5498,11 @@ Extract and return ONLY valid JSON matching:
         document.getElementById("clinicProcDetails").value = String(fieldUpdates.clinicProcDetails).trim();
       }
 
-      // In-clinic injection / aspiration (CPT 20610 / 20611) from top-level Stage 2 fields
-      const aiProcType = parsed.clinicProcType && CLINIC_PROC_DEFAULT_DETAILS.hasOwnProperty(parsed.clinicProcType) ? parsed.clinicProcType : null;
+      // In-clinic injection / aspiration (CPT 20610 / 20611) from Stage 2 fields OR deterministic local detection
+      const rawAiProcType = parsed.clinicProcType && CLINIC_PROC_DEFAULT_DETAILS.hasOwnProperty(parsed.clinicProcType) ? parsed.clinicProcType : null;
+      const aiProcType = (rawAiProcType && rawAiProcType !== "none")
+        ? rawAiProcType
+        : ((localCues.clinicProcType && localCues.clinicProcType !== "none") ? localCues.clinicProcType : null);
       const procSel = document.getElementById("clinicProcType");
       if (aiProcType && aiProcType !== "none" && procSel) {
         procSel.value = aiProcType;
@@ -5399,13 +5514,13 @@ Extract and return ONLY valid JSON matching:
             detEl.value = (!hasDose && (aiProcType === "inj_20610" || aiProcType === "inj_20611"))
               ? `${DEFAULT_CORTICOSTEROID_COCKTAIL} (${dictatedDetails})`
               : dictatedDetails;
-          } else {
+          } else if (!detEl.value.trim()) {
             detEl.value = CLINIC_PROC_DEFAULT_DETAILS[aiProcType] || "";
           }
         }
         const jointEl = document.getElementById("clinicProcJoint");
         if (jointEl) {
-          const aiJoint = (parsed.clinicProcJoint && String(parsed.clinicProcJoint).trim()) || "";
+          const aiJoint = (parsed.clinicProcJoint && String(parsed.clinicProcJoint).trim()) || localCues.injectionTargetJoint || "";
           if (aiJoint) jointEl.value = aiJoint;
         }
       }
@@ -5556,7 +5671,16 @@ Extract and return ONLY valid JSON matching:
 
       // Whole-Note Synthesis Check: If AI generated the full clinical note, write directly and lock to avoid clobbering
       if (parsed.finalClinicalNote && String(parsed.finalClinicalNote).trim()) {
-        const finalNote = sanitizeFinalNoteImagingSection(String(parsed.finalClinicalNote).trim());
+        let finalNote = sanitizeFinalNoteImagingSection(String(parsed.finalClinicalNote).trim());
+        const activeModNow = document.getElementById("templateSelect") ? document.getElementById("templateSelect").value : "";
+        const activeProcNow = (document.getElementById("clinicProcType") ? document.getElementById("clinicProcType").value : "none") || "none";
+        if (activeProcNow !== "none" && !activeModNow.startsWith("op_") && !/IN-CLINIC PROCEDURE NOTE|CPT\s*2061[01]/i.test(finalNote)) {
+          const procJointNow = (document.getElementById("clinicProcJoint") ? document.getElementById("clinicProcJoint").value.trim() : "") || localCues.injectionTargetJoint || "Major Joint";
+          const procDetNow = document.getElementById("clinicProcDetails") ? document.getElementById("clinicProcDetails").value.trim() : "";
+          const cptCodeNow = activeProcNow === "inj_20611" ? "20611" : "20610";
+          finalNote = finalNote.replace(/E\/M Level: 99204 \/ 99214/g, `E/M Level: 99204-25 / 99214-25 (Modifier -25: Significant, Separately Identifiable E/M) | Procedure CPT: ${cptCodeNow}`);
+          finalNote += buildInClinicProcedureNoteBlock(activeProcNow, procJointNow, procDetNow);
+        }
         const noteBox = document.getElementById("noteOutput");
         if (noteBox) {
           noteBox.value = finalNote;
@@ -6268,7 +6392,7 @@ DR. SCHULTE'S CLINICAL & OPERATIVE PREFERENCES:
   5. Honor non-operative vs. surgical candidate dispositions accurately:
      - If non-operative (PT, NSAIDs, weight loss, injection, deferring surgery, or visitDisposition="nonoperative"), frame the Assessment & Plan strictly around conservative care and NEVER mention surgical arthroplasty indication or pre-op surgical clearance.
      - If the surgeon states the patient is a CANDIDATE FOR or INDICATED FOR partial knee replacement (UKA, CPT 27446), TKA (CPT 27447), or THA (CPT 27130), OR is signing up/consenting/scheduling surgery: ALWAYS include the complete surgical indication, shared decision-making, and full detailed Risks, Benefits, and Alternatives informed consent paragraph (tailored specifically to UKA vs TKA vs DA THA — including bearing dislocation, tibial plateau fracture, and adjacent-compartment arthritis progression for UKA). NEVER write "no definitive surgical decision was made at today's visit" when the surgeon states the patient is a surgical candidate! Only note that the patient wishes to think about timing if the surgeon explicitly dictated "wants time to think" or "deferring".
-  6. In-Clinic Procedure Note (CPT 20610 / 20611): Whenever an in-clinic injection or joint aspiration is dictated, automatically append a formal "IN-CLINIC PROCEDURE NOTE (CPT 20610 / 20611)" block at the bottom covering:
+  6. In-Clinic Procedure Note (CPT 20610 / 20611): Whenever an in-clinic joint injection or joint aspiration is performed today (e.g., "provided the patient with a steroid injection", "gave a cortisone/Kenalog injection", "injected the knee today", "performed Euflexxa/gel injection", "aspirated the joint" — excluding IM Toradol injections and excluding purely past/future injections), ALWAYS set 'clinicProcType' (e.g. 'inj_20610') AND automatically append a formal "IN-CLINIC PROCEDURE NOTE (CPT 20610 / 20611)" block at the bottom covering:
      - Procedure & CPT Code: (e.g. Intra-Articular Corticosteroid Injection — CPT 20610, or 20611 if ultrasound guided)
      - Target Joint & Laterality: (e.g. Right Knee / Left Hip)
      - Informed Consent & Time-Out
@@ -10387,49 +10511,21 @@ POSTOPERATIVE PLAN:
 
       // Append Pre-Op Optimization / Med-Hold Guardrails & In-Clinic Procedure Block (CPT 20610/20611) for Clinic Modules
       if (!type.startsWith("op_") && !type.startsWith("custom_")) {
-        const procType = (document.getElementById("clinicProcType") ? document.getElementById("clinicProcType").value : "none") || "none";
+        const domProcType = (document.getElementById("clinicProcType") ? document.getElementById("clinicProcType").value : "none") || "none";
+        const procType = domProcType !== "none" ? domProcType : (localCues.clinicProcType || "none");
         const rawProcDetails = (document.getElementById("clinicProcDetails") ? document.getElementById("clinicProcDetails").value.trim() : "");
-        const procDetails = rawProcDetails || CLINIC_PROC_DEFAULT_DETAILS[procType] || `${DEFAULT_CORTICOSTEROID_COCKTAIL} administered under strict aseptic technique`;
-        const lat = localCues.laterality || (document.getElementById("lat") ? document.getElementById("lat").value : "Right");
+        let lat = localCues.laterality || (document.getElementById("lat") ? document.getElementById("lat").value : "Right");
+        if (type === "new_knee_left" || type === "new_hip_left") lat = "Left";
+        else if (type === "new_knee_right" || type === "new_hip_right") lat = "Right";
+        else if (type === "new_knee_bilat" || type === "new_hip_bilat") lat = "Bilateral";
         const jointLabel = (document.getElementById("clinicProcJoint") ? document.getElementById("clinicProcJoint").value.trim() : "")
           || localCues.injectionTargetJoint
-          || (type === "new_hip" ? `${lat} Hip` : type === "new_knee" ? `${lat} Knee` : (document.getElementById("jointId") ? document.getElementById("jointId").value : (localCues.indexProcedure || `${lat} Major Joint`)));
+          || (type.startsWith("new_hip") ? `${lat} ${lat === "Bilateral" ? "Hips" : "Hip"}` : type.startsWith("new_knee") ? `${lat} ${lat === "Bilateral" ? "Knees" : "Knee"}` : (document.getElementById("jointId") ? document.getElementById("jointId").value : (localCues.indexProcedure || `${lat} Major Joint`)));
 
         if (procType !== "none") {
-          const isGuided = procType === "inj_20611";
-          const isAspiration = procType === "asp_pji";
-          const cptCode = isGuided ? "20611" : "20610";
-          const cptProc = isGuided
-            ? "20611 (Arthrocentesis, aspiration and/or injection, major joint or bursa; WITH ultrasound guidance, with permanent recording and reporting)"
-            : "20610 (Arthrocentesis, aspiration and/or injection, major joint or bursa; without ultrasound guidance)";
-          const procName = isAspiration
-            ? "Diagnostic Joint Aspiration / Arthrocentesis"
-            : procType === "visco_20610"
-            ? "Intra-Articular Viscosupplementation (Hyaluronic Acid) Injection"
-            : isGuided
-            ? "Image-Guided Intra-Articular Corticosteroid Injection"
-            : "Intra-Articular Corticosteroid Injection";
-          const jointLower = jointLabel.toLowerCase();
-          const approachText = isGuided
-            ? `Real-time ultrasound/fluoroscopic guidance used to localize the ${jointLabel} joint space and confirm intra-articular needle placement; permanent image recorded in the chart.`
-            : /knee/.test(jointLower)
-            ? `Landmark-guided superolateral (suprapatellar) approach with the knee in extension.`
-            : /hip/.test(jointLower)
-            ? `Landmark-guided anterior/anterolateral approach to the hip joint.`
-            : /shoulder|glenohumeral|subacromial/.test(jointLower)
-            ? `Landmark-guided posterior approach.`
-            : `Landmark-guided approach using palpable bony anatomy.`;
+          const cptCode = procType === "inj_20611" ? "20611" : "20610";
           note = note.replace(/E\/M Level: 99204 \/ 99214/g, `E/M Level: 99204-25 / 99214-25 (Modifier -25: Significant, Separately Identifiable E/M) | Procedure CPT: ${cptCode}`);
-
-          note += `\n\n============================================================
-IN-CLINIC PROCEDURE NOTE (CPT 20610 / 20611)
-- Procedure & CPT Code: ${procName} — CPT ${cptProc}
-- Target Joint & Laterality: ${jointLabel}
-- Informed Consent & Time-Out: Risks, benefits, and alternatives (infection, bleeding, post-injection flare, skin depigmentation/fat atrophy, transient hyperglycemia, neurovascular injury) were reviewed; the patient voiced understanding and provided verbal consent. A formal procedural time-out verified correct patient, procedure, site, and laterality.
-- Sterile Preparation & Aseptic Technique: Skin overlying the ${jointLabel} was prepped with Chlorhexidine Gluconate (ChloraPrep) and allowed to dry; strict aseptic no-touch technique maintained throughout. Topical ethyl chloride vapocoolant used for skin anesthesia.
-- Approach / Guidance: ${approachText}
-- ${isAspiration ? "Aspirate Details" : "Injectate Details"}: ${procDetails}.
-- Post-Procedure Tolerance & Neurovascular Check: Patient tolerated the procedure well without immediate complication. Hemostasis achieved and sterile adhesive bandage applied. Distal neurovascular status intact post-procedure (motor, sensation, and capillary refill at baseline). Post-procedure instructions reviewed (ice, relative rest 24–48 hours, monitor blood glucose if diabetic) with return precautions for fever, increasing pain, redness, warmth, or swelling.`;
+          note += buildInClinicProcedureNoteBlock(procType, jointLabel, rawProcDetails);
         }
 
         const bmiVal = document.getElementById("optBmi") ? document.getElementById("optBmi").value : "BMI < 40 (Cleared)";
@@ -10439,8 +10535,8 @@ IN-CLINIC PROCEDURE NOTE (CPT 20610 / 20611)
         const glpVal = (document.getElementById("optGlp1") ? document.getElementById("optGlp1").value : "") || localCues.optGlp1 || "None (Not on GLP-1 therapy)";
 
         const hasCustomGuardrail = !bmiVal.includes("< 40") || !a1cVal.includes("< 7.5%") || !nicVal.includes("Non-Smoker") || !acVal.startsWith("None") || !glpVal.startsWith("None");
-        const isArthritisConsult = type === "new_hip" || type === "new_knee";
-        if ((isArthritisConsult && visitDisposition === "surgical_candidate") || type === "painful_joint" || (hasCustomGuardrail && !(isArthritisConsult && visitDisposition === "nonoperative"))) {
+        const isArthritisConsult = type.startsWith("new_hip") || type.startsWith("new_knee");
+        if ((isArthritisConsult && visitDisposition === "surgical_candidate") || type === "painful_joint" || type === "painful_tka" || type === "painful_tha" || (hasCustomGuardrail && !(isArthritisConsult && visitDisposition === "nonoperative"))) {
           note += `\n\nPREOPERATIVE OPTIMIZATION, RISK STRATIFICATION & MEDICATION HOLD PROTOCOL:
 - BMI / Nutritional Screen: ${bmiVal}
 - Glycemic / HbA1c Screen: ${a1cVal}
