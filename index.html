@@ -1155,16 +1155,19 @@ NOTES:
       };
     }
 
-    // --- Visit Disposition (Nonoperative vs Surgical Candidate vs Undecided) ---
+    // --- Visit Disposition (Nonoperative vs Surgical Candidate vs Considering vs Undecided) ---
+    const DEFER_SURGERY_REGEX = /\b(?:wants?\s+(?:a\s+little\s+bit\s+of\s+)?time\s+to\s+think|will\s+think\s+about\s+it|think(?:ing)?\s+it\s+over|defer(?:ring)?\s+surgery|not\s+(?:ready|interested)\s+(?:for|in)\s+surgery|hold(?:ing)?\s+off\s+on\s+surgery|decline[sd]?\s+surgery)\b/i;
     const NONOP_PLAN_REGEX = /\b(?:physical\s+therapy|\bpt\b|home\s+exercise|hep\b|nsaids?|meloxicam|naproxen|ibuprofen|diclofenac|voltaren|celebrex|tylenol|acetaminophen|brac(?:e|ing)|unloader|weight\s+loss|lose\s+weight|activity\s+modification|injection|injected|cortisone|steroid|kenalog|viscosupplement|hyaluronic|gel\s+shot|defer(?:ring)?\s+surgery|not\s+(?:ready|interested)\s+(?:for|in)\s+surgery|hold\s+off\s+on\s+surgery|nonoperative|non-operative|conservative)\b/i;
-    const SURGICAL_PLAN_REGEX = /\b(?:sign(?:ed|ing)?\s+(?:him|her|them|patient)?\s*up\s+for|schedul(?:e|ed|ing)\s+(?:for\s+)?(?:surgery|a\s+(?:right|left)|right|left|tka|tha|uka|total)|consent(?:ed)?\s+for|proceed\s+with\s+(?:elective\s+)?(?:right|left|bilateral)?\s*(?:direct\s+anterior\s+)?(?:tka|tha|uka|total|partial|arthroplasty)|wants\s+to\s+proceed\s+with\s+surgery|add(?:ed)?\s+to\s+(?:the\s+)?(?:surgery\s+)?waitlist)\b/i;
+    const SURGICAL_PLAN_REGEX = /\b(?:candidate\s+for\s+(?:a\s+|an\s+)?(?:(?:right|left|bilateral|direct\s+anterior|medial|lateral|oxford|elective)\s+){0,3}(?:partial\s+knee|total\s+knee|total\s+hip|knee\s+replacement|hip\s+replacement|joint\s+replacement|tka|tha|uka|muka|unicompartmental|arthroplasty|surgery)|indicated\s+for\s+(?:a\s+|an\s+)?(?:(?:right|left|bilateral|direct\s+anterior|medial|lateral|oxford|elective)\s+){0,3}(?:partial\s+knee|total\s+knee|total\s+hip|knee\s+replacement|hip\s+replacement|joint\s+replacement|tka|tha|uka|muka|unicompartmental|arthroplasty|surgery)|sign(?:ed|ing)?\s+(?:him|her|them|patient)?\s*up\s+for|schedul(?:e|ed|ing)\s+(?:for\s+)?(?:surgery|a\s+(?:right|left)|right|left|tka|tha|uka|muka|total|partial)|consent(?:ed)?\s+for|elect(?:s|ed|ing)?\s+(?:to\s+)?(?:proceed|undergo|move\s+forward)\s+with|proceed\s+with\s+(?:elective\s+)?(?:(?:right|left|bilateral|direct\s+anterior)\s+){0,2}(?:tka|tha|uka|muka|total|partial|knee|hip|arthroplasty)|wants?\s+to\s+proceed\s+with\s+surgery|add(?:ed)?\s+to\s+(?:the\s+)?(?:surgery\s+)?waitlist|recommend(?:s|ed|ing)?\s+(?:a\s+|an\s+)?(?:(?:right|left|bilateral|elective)\s+){0,2}(?:partial\s+knee|total\s+knee|total\s+hip|uka|tka|tha|arthroplasty))\b/i;
 
     function resolveVisitDisposition(planText) {
       const s = activeStructuredSections || {};
-      if (s.surgicalSignup === true || s.visitDisposition === "surgical_candidate") return "surgical_candidate";
-      if (s.visitDisposition === "nonoperative") return "nonoperative";
       const plan = String(planText || "");
-      if (plan && SURGICAL_PLAN_REGEX.test(plan)) return "surgical_candidate";
+      const hasSurgicalMatch = Boolean(plan && SURGICAL_PLAN_REGEX.test(plan));
+      const hasDeferMatch = Boolean(plan && DEFER_SURGERY_REGEX.test(plan));
+      if (hasSurgicalMatch && hasDeferMatch) return "surgical_candidate_considering";
+      if (s.surgicalSignup === true || s.visitDisposition === "surgical_candidate" || hasSurgicalMatch) return "surgical_candidate";
+      if (s.visitDisposition === "nonoperative" || hasDeferMatch) return "nonoperative";
       if (plan && NONOP_PLAN_REGEX.test(plan)) return "nonoperative";
       return "undecided";
     }
@@ -5162,10 +5165,10 @@ Extract and return ONLY valid JSON matching:
       }
 
       const triggers = [
-        { section: "subjective_hpi", stripLead: true, regex: /(?:^|[\n.;!?]\s*|\s+)(?:history\s+of\s+present\s+illness|hpi|subjective|interval\s+history)\s*[:,-]\s*/gi },
-        { section: "physical_exam", stripLead: true, regex: /(?:^|[\n.;!?]\s*|\s+)(?:on\s+(?:physical\s+)?exam(?:ination)?|physical\s+exam(?:ination)?|objective(?:\s+exam)?|musculoskeletal\s+exam|exam(?:ination)?\s*(?:reveals|shows|demonstrates|:))\s*[,:-]?\s*/gi },
-        { section: "radiographic_findings", stripLead: false, regex: /(?:^|[\n.;!?]\s*|\s+)(?:(?:on\s+)?(?:x-?rays?|radiographs?|imaging|plain\s+films?|films?)\s*(?:review|show|shows|demonstrate|demonstrates|reveal|reveals|are|is|:)|independent\s+radiographic|radiographic\s+(?:assessment|findings|interpretation))/gi },
-        { section: "assessment_and_plan", stripLead: true, regex: /(?:^|[\n.;!?]\s*|\s+)(?:(?:my\s+)?impression(?:\s+and\s+plan)?|assessment\s+and\s+plan|assessment(?:\s*:|\s+is\b)|(?:treatment\s+|my\s+)?plan(?:\s*:|\s+is\b|\s+will\s+be\b))\s*[,:-]?\s*/gi }
+        { section: "subjective_hpi", stripLead: true, regex: /(?:^|[\n.,;!?]\s*|\s+)(?:history\s+of\s+present\s+illness|hpi|subjective|interval\s+history)\s*[:,-]\s*/gi },
+        { section: "physical_exam", stripLead: true, regex: /(?:^|[\n.,;!?]\s*|\s+)(?:on\s+(?:physical\s+)?exam(?:ination)?|physical\s+exam(?:ination)?|objective(?:\s+exam)?|musculoskeletal\s+exam|exam(?:ination)?\s*(?:reveals|shows|demonstrates|:))\s*[,:-]?\s*/gi },
+        { section: "radiographic_findings", stripLead: false, regex: /(?:^|[\n.,;!?]\s*|\s+)(?:(?:on\s+)?(?:x-?rays?|radiographs?|imaging|plain\s+films?|films?)\s*(?:review|show|shows|demonstrate|demonstrates|reveal|reveals|are|is|:)|independent\s+radiographic|radiographic\s+(?:assessment|findings|interpretation))/gi },
+        { section: "assessment_and_plan", stripLead: true, regex: /(?:^|[\n.,;!?]\s*|\s+)(?:(?:my\s+)?impression(?:\s+and\s+plan)?|assessment\s+and\s+plan|assessment(?:\s*:|\s+is\b)|(?:treatment\s+|my\s+)?plan(?:\s*:|\s+is\b|\s+will\s+be\b))\s*[,:-]?\s*/gi }
       ];
 
       const matches = [];
@@ -5214,6 +5217,34 @@ Extract and return ONLY valid JSON matching:
         radiographic_findings: buckets.radiographic_findings.join(" "),
         assessment_and_plan: buckets.assessment_and_plan.join(" ")
       };
+    }
+
+    function stripImpressionAndPlanFromImaging(xrText) {
+      const raw = String(xrText || "").trim();
+      if (!raw) return { cleanXray: "", leakedPlan: "" };
+      const leakRx = /(?:^|[\n.;!?,]\s*|\s+)(?:(?:my\s+)?impression(?:\s+and\s+plan)?\s*[:,-]|assessment\s+and\s+plan\s*[:,-]|assessment\s*:|(?:treatment\s+|my\s+)?plan\s*:)/i;
+      const m = raw.match(leakRx);
+      if (!m || m.index === undefined) {
+        return { cleanXray: raw, leakedPlan: "" };
+      }
+      const leadSep = m[0].match(/^[\s.;!?,]+/);
+      const cutIdx = m.index + (leadSep ? leadSep[0].length : 0);
+      const cleanXray = raw.slice(0, cutIdx).trim().replace(/[,;:\s]+$/, "").trim();
+      const leakedPlan = raw.slice(cutIdx).trim();
+      return { cleanXray, leakedPlan };
+    }
+
+    function sanitizeFinalNoteImagingSection(noteText) {
+      const raw = String(noteText || "");
+      if (!raw) return raw;
+      // Prevent spoken "Impression: ... Plan: ..." from leaking onto the end of the Radiographic/Imaging section
+      return raw.replace(
+        /((?:INDEPENDENT RADIOGRAPHIC[^\n]*|RADIOGRAPHIC(?: & IMAGING)? ASSESSMENT[^\n]*|DIAGNOSTIC IMAGING[^\n]*)\r?\n)([\s\S]*?)(?=\r?\n\r?\n(?:MEDICAL DECISION MAKING|ASSESSMENT & PLAN|ASSESSMENT, PLAN|PERIPROSTHETIC JOINT INFECTION|PLAN:))/i,
+        (fullMatch, header, body) => {
+          const { cleanXray } = stripImpressionAndPlanFromImaging(body);
+          return cleanXray ? `${header}${cleanXray}` : fullMatch;
+        }
+      );
     }
 
     function extractLocalClinicalCues(rawText) {
@@ -5271,7 +5302,13 @@ Extract and return ONLY valid JSON matching:
         activeStructuredSections.physical_exam = String(peIn).trim();
       }
       if (xrIn !== undefined && xrIn !== null && String(xrIn).trim() !== "") {
-        activeStructuredSections.radiographic_findings = String(xrIn).trim();
+        const xrSplit = stripImpressionAndPlanFromImaging(String(xrIn).trim());
+        if (xrSplit.cleanXray) {
+          activeStructuredSections.radiographic_findings = xrSplit.cleanXray;
+        }
+        if (xrSplit.leakedPlan && (!planIn || !String(planIn).trim())) {
+          activeStructuredSections.assessment_and_plan = xrSplit.leakedPlan;
+        }
       }
       if (planIn !== undefined && planIn !== null && String(planIn).trim() !== "") {
         activeStructuredSections.assessment_and_plan = String(planIn).trim();
@@ -5430,7 +5467,8 @@ Extract and return ONLY valid JSON matching:
         document.getElementById("postOpInstructions").value = resolvedOneLiner;
       }
 
-      const resolvedXray = activeStructuredSections.radiographic_findings || parsed.radiographic_findings || parsed.xrayFindings || localCues.xrayFindings;
+      const rawResolvedXray = activeStructuredSections.radiographic_findings || parsed.radiographic_findings || parsed.xrayFindings || localCues.xrayFindings;
+      const resolvedXray = stripImpressionAndPlanFromImaging(rawResolvedXray).cleanXray;
       if (resolvedXray && document.getElementById("xrayFindingsInput")) {
         document.getElementById("xrayFindingsInput").value = resolvedXray;
       }
@@ -5518,7 +5556,7 @@ Extract and return ONLY valid JSON matching:
 
       // Whole-Note Synthesis Check: If AI generated the full clinical note, write directly and lock to avoid clobbering
       if (parsed.finalClinicalNote && String(parsed.finalClinicalNote).trim()) {
-        const finalNote = String(parsed.finalClinicalNote).trim();
+        const finalNote = sanitizeFinalNoteImagingSection(String(parsed.finalClinicalNote).trim());
         const noteBox = document.getElementById("noteOutput");
         if (noteBox) {
           noteBox.value = finalNote;
@@ -5604,7 +5642,7 @@ Extract and return ONLY valid JSON matching:
           radiographic_findings: {
             type: "STRING",
             nullable: true,
-            description: "Radiographic, X-ray, fluoroscopic, MRI, or CT findings ONLY."
+            description: "Radiographic, X-ray, fluoroscopic, MRI, or CT findings ONLY. MUST STOP immediately before 'Impression:' / 'Assessment:' / 'Plan:' — NEVER include spoken Impression or Plan text here."
           },
           assessment_and_plan: {
             type: "STRING",
@@ -5790,11 +5828,10 @@ INDEPENDENT RADIOGRAPHIC INTERPRETATION (PERSONAL REVIEW BY ATTENDING SURGEON):
 Standing weight-bearing AP, lateral, 45° flexion PA (Rosenberg), and Merchant/sunrise radiographs personally reviewed and independently interpreted by Dr. Spencer Schulte, MD: [Document exact dictated radiographic findings including joint space narrowing, subchondral sclerosis, osteophytes, and coronal alignment].
 
 MEDICAL DECISION MAKING (MDM), ASSESSMENT & PLAN:
-1. Diagnosis: [Tricompartmental / Medial compartment] osteoarthritis of the ${lat.toLowerCase()} knee.
+1. Diagnosis: [Isolated Medial Compartment / Tricompartmental] osteoarthritis of the ${lat.toLowerCase()} knee.
 2. Treatment & Counseling:
    - If NON-OPERATIVE: Frame strictly around conservative management: activity modification, quadriceps-strengthening home exercise program / physical therapy, NSAIDs / acetaminophen as tolerated, bracing, or intra-articular injection. Review natural history. NEVER state indicated for joint arthroplasty or order pre-op surgical clearance.
-   - If SURGICAL CANDIDATE (electing surgery now): Patient indicated for joint arthroplasty (CPT 27447 TKA or 27446 UKA); patient elects to proceed. Review surgical approach, multimodal analgesia (adductor canal block), rapid recovery, and comprehensive risks/alternatives. Preoperative surgical clearance initiated (dental clearance, glycemic optimization, multimodal DVT prophylaxis).
-   - If SURGICAL CANDIDATE CONSIDERING OPTIONS (wants time to think): Document clearly that patient is an appropriate candidate for joint arthroplasty, risks/benefits/alternatives were reviewed, and patient wishes to consider timing and contact clinic when ready to proceed.`;
+   - If SURGICAL CANDIDATE (including partial knee replacement / UKA CPT 27446 or TKA CPT 27447): State clearly that the patient is an appropriate surgical candidate for ${lat} Unicompartmental (Partial) Knee Arthroplasty (CPT 27446) or Total Knee Arthroplasty (CPT 27447) as dictated. ALWAYS include the complete Risks, Benefits, and Alternatives counseling paragraph (for UKA: bone/ligament preservation & faster recovery vs infection, bleeding, DVT/PE, neurovascular injury, stiffness, persistent pain, periprosthetic/tibial plateau fracture, bearing dislocation/wear, implant loosening, arthritis progression in unresurfaced compartments, intraoperative conversion to TKA if warranted, and future revision; for TKA: infection, bleeding, DVT/PE, neurovascular injury including peroneal nerve palsy, stiffness/arthrofibrosis, instability, extensor mechanism disruption, periprosthetic fracture, implant loosening/wear, and persistent pain). NEVER write "no definitive surgical decision was made at today's visit" when the surgeon states the patient is a surgical candidate! Include preoperative surgical clearance / optimization when proceeding, or note patient will notify clinic when ready to schedule if they explicitly asked for time to think.`;
       }
 
       if (moduleType === "new_hip" || moduleType.startsWith("new_hip")) {
@@ -6220,8 +6257,8 @@ DR. SCHULTE'S CLINICAL & OPERATIVE PREFERENCES:
      - NEVER dump the entire dictation into HPI / SUBJECTIVE! You MUST parse spoken clinical transition cues and route every sentence strictly to its proper clinical section:
        * Everything BEFORE exam/imaging/impression triggers (symptoms, pain, function, interval recovery, meds, PT) -> HPI / SUBJECTIVE ONLY.
        * Everything introduced by "on examination", "on physical exam", "physical exam", "exam reveals/shows", or describing wound/incision, ROM, stability, tenderness, strength, gait, neurovascular status -> PHYSICAL EXAMINATION ONLY (remove from HPI and replace/adapt the blueprint's baseline exam lines so every dictated exam finding is faithfully documented).
-       * Everything introduced by "x-rays", "radiographs", "imaging", "films", "MRI", "CT" -> RADIOGRAPHIC / IMAGING ASSESSMENT ONLY (remove from HPI).
-       * Everything introduced by "impression", "assessment", "assessment and plan", "plan", or describing clinical synthesis, workup, therapy changes, weight-bearing, injections, surgery decisions, or follow-up interval -> ASSESSMENT & PLAN ONLY (remove from HPI and replace/adapt the blueprint's plan points).
+       * Everything introduced by "x-rays", "radiographs", "imaging", "films", "MRI", "CT" -> RADIOGRAPHIC / IMAGING ASSESSMENT ONLY (remove from HPI). CRITICAL BOUNDARY: In Dr. Schulte's dictations, saying "Impression:" or "Plan:" ALWAYS ENDS the imaging section and BEGINS ASSESSMENT & PLAN — it is NEVER a radiology report impression! NEVER include "Impression: ..." or "Plan: ..." inside INDEPENDENT RADIOGRAPHIC INTERPRETATION or inside 'radiographic_findings'.
+       * Everything introduced by "impression", "assessment", "assessment and plan", "plan", or describing clinical synthesis, workup, therapy changes, weight-bearing, injections, surgery decisions, or follow-up interval -> ASSESSMENT & PLAN ONLY (remove from HPI AND remove from Imaging; replace/adapt the blueprint's plan points).
      - Also populate 'subjective_hpi', 'physical_exam', 'radiographic_findings', and 'assessment_and_plan' JSON fields strictly separated with the same clean boundaries (never put exam or impression text inside 'subjective_hpi').
   3. Retain the selected template's exact headings, structure, and professional cadence as demonstrated in the reference blueprint.
   4. FULL CONSULTATION DEPTH — NEVER TRUNCATE HPI OR PHYSICAL EXAM (CRITICAL FOR NEW KNEE, NEW HIP, & PAINFUL JOINT EVALS):
@@ -6230,7 +6267,7 @@ DR. SCHULTE'S CLINICAL & OPERATIVE PREFERENCES:
      - PHYSICAL EXAMINATION: ALWAYS preserve ALL structured multi-bullet exam sections from the blueprint (Constitutional & Gait, Skin / Incision & Soft Tissue, Focused ROM / Stability / Special Testing, Distal Neurovascular Status). Weave EVERY dictated exam finding and exact measurement (e.g., exact IR/ER degrees, knee ROM arc, varus/valgus stability, Stinchfield/FADIR, gait) into the matching bullets, and retain normal baseline exam statements for unremarkable/undictated standard domains without ever contradicting what was dictated.
   5. Honor non-operative vs. surgical candidate dispositions accurately:
      - If non-operative (PT, NSAIDs, weight loss, injection, deferring surgery, or visitDisposition="nonoperative"), frame the Assessment & Plan strictly around conservative care and NEVER mention surgical arthroplasty indication or pre-op surgical clearance.
-     - If surgical candidate (signing up, consenting, scheduling, or waitlistSignup.signedUpForSurgery=true), include full surgical indication, shared decision making, risks, and pre-op clearance workup.
+     - If the surgeon states the patient is a CANDIDATE FOR or INDICATED FOR partial knee replacement (UKA, CPT 27446), TKA (CPT 27447), or THA (CPT 27130), OR is signing up/consenting/scheduling surgery: ALWAYS include the complete surgical indication, shared decision-making, and full detailed Risks, Benefits, and Alternatives informed consent paragraph (tailored specifically to UKA vs TKA vs DA THA — including bearing dislocation, tibial plateau fracture, and adjacent-compartment arthritis progression for UKA). NEVER write "no definitive surgical decision was made at today's visit" when the surgeon states the patient is a surgical candidate! Only note that the patient wishes to think about timing if the surgeon explicitly dictated "wants time to think" or "deferring".
   6. In-Clinic Procedure Note (CPT 20610 / 20611): Whenever an in-clinic injection or joint aspiration is dictated, automatically append a formal "IN-CLINIC PROCEDURE NOTE (CPT 20610 / 20611)" block at the bottom covering:
      - Procedure & CPT Code: (e.g. Intra-Articular Corticosteroid Injection — CPT 20610, or 20611 if ultrasound guided)
      - Target Joint & Laterality: (e.g. Right Knee / Left Hip)
@@ -8883,7 +8920,8 @@ Generate and return ONLY the complete refined clinical note:`;
       const rawInstructionsInput = document.getElementById("postOpInstructions") ? document.getElementById("postOpInstructions").value.trim() : "";
       const isDefaultInstructions = !rawInstructionsInput || rawInstructionsInput === "Standard perioperative arthroplasty & DVT prophylaxis protocol.";
       const instructions = (!isDefaultInstructions ? rawInstructionsInput : "") || structPlan || rawInstructionsInput || localCues.oneLinerSummary || "Standard perioperative arthroplasty & DVT prophylaxis protocol.";
-      const preloadedXray = (document.getElementById("xrayFindingsInput") ? document.getElementById("xrayFindingsInput").value.trim() : "") || structXr || "";
+      const rawPreloadedXray = (document.getElementById("xrayFindingsInput") ? document.getElementById("xrayFindingsInput").value.trim() : "") || structXr || "";
+      const preloadedXray = stripImpressionAndPlanFromImaging(rawPreloadedXray).cleanXray;
       const preloadedOrders = (document.getElementById("preVisitOrdersInput") ? document.getElementById("preVisitOrdersInput").value.trim() : "") || localCues.ordersNeeded || "";
       const clinicalNarrative = structHpi || localCues.polishedNarrative || combinedRawDictation;
       const visitDisposition = resolveVisitDisposition(structPlan || (!isDefaultInstructions ? rawInstructionsInput : ""));
@@ -8964,6 +9002,8 @@ ASSESSMENT & PLAN:
         };
         const icdCode = (icdMap[eti] && icdMap[eti][lat]) ? icdMap[eti][lat] : `M16.11 — Primary osteoarthritis, ${lat} hip`;
         const isSurgicalHip = visitDisposition === "surgical_candidate";
+        const isConsideringHip = visitDisposition === "surgical_candidate_considering";
+        const hipRisksBenefitsBlock = `Reviewed the risks, benefits, and alternatives of elective ${lat} Direct Anterior Total Hip Arthroplasty (CPT 27130) versus continued nonoperative management, including the muscle-sparing Direct Anterior intermuscular interval, fluoroscopic component positioning, rapid rehabilitation pathway, and material surgical risks including periprosthetic joint infection, bleeding, DVT/PE, leg-length discrepancy, dislocation/instability, periprosthetic femur fracture, lateral femoral cutaneous nerve (LFCN) neuropraxia, implant wear/loosening, persistent discomfort, and medical/anesthesia complications.`;
         const hipMeasurements = [];
         if (ir && ir !== "5°") hipMeasurements.push(`Internal rotation at 90° flexion ${ir}`);
         if (fc && fc !== "0°") hipMeasurements.push(`Flexion contracture ${fc}`);
@@ -9006,10 +9046,15 @@ Patient has completed and exhausted >12 weeks (3+ months) of comprehensive, supe
         const hipPlanSection = isSurgicalHip
           ? `MEDICAL DECISION MAKING (MDM), ASSESSMENT & PLAN:
 1. Diagnosis: End-stage ${eti} of the ${lat} hip (${icdCode}), refractory to >12 weeks of comprehensive nonoperative management with severe functional ADL limitation.
-2. Surgical Indication & Shared Decision-Making: Indicated for joint arthroplasty — discussed continued nonoperative management versus elective ${lat} Direct Anterior Total Hip Arthroplasty (CPT 27130); patient elects to proceed. Given severe daily pain, mechanical loss of motion, radiographic degeneration, and failure of >3 months of conservative therapy, the patient meets clinical and payer medical necessity criteria for Total Hip Arthroplasty.
-3. Informed Consent & Counseling: Reviewed the muscle-sparing Direct Anterior intermuscular interval, fluoroscopic component positioning, rapid rehabilitation pathway, and material risks/alternatives (including periprosthetic joint infection, bleeding, DVT/PE, leg-length discrepancy, dislocation/instability, periprosthetic femur fracture, lateral femoral cutaneous nerve [LFCN] neuropraxia, and implant wear/loosening).
-4. Preoperative surgical clearance initiated: Screened for modifiable surgical risk factors (no active infection, dental clearance verified/ordered, glycemic/medical optimization, and multimodal DVT chemoprophylaxis plan).
+2. Surgical Indication & Shared Decision-Making: Patient is an appropriate surgical candidate for elective ${lat} Direct Anterior Total Hip Arthroplasty (CPT 27130) and meets clinical, radiographic, and payer medical necessity criteria.
+3. Risks, Benefits & Alternatives (Informed Consent & Counseling): ${hipRisksBenefitsBlock}
+4. Preoperative Optimization & Clearance: Screened for modifiable surgical risk factors (no active infection, dental clearance verified/ordered, glycemic/medical optimization, and multimodal DVT chemoprophylaxis plan).
 5. Plan: ${structPlan || instructions}${preloadedOrders ? ` | Day-Of Workup: ${preloadedOrders}` : ""}`
+          : isConsideringHip
+          ? `MEDICAL DECISION MAKING (MDM), ASSESSMENT & PLAN:
+1. Diagnosis: End-stage ${eti} of the ${lat} hip (${icdCode}).
+2. Surgical Candidacy & Plan: ${structPlan || `Patient is an appropriate candidate for elective ${lat} Direct Anterior Total Hip Arthroplasty (CPT 27130) and will contact the clinic when ready to proceed with surgical scheduling.`}
+3. Risks, Benefits & Alternatives Counseling: ${hipRisksBenefitsBlock}${preloadedOrders ? `\n4. Orders: ${preloadedOrders}` : ""}`
           : visitDisposition === "nonoperative"
           ? `MEDICAL DECISION MAKING (MDM), ASSESSMENT & PLAN — NONOPERATIVE / CONSERVATIVE MANAGEMENT:
 Diagnosis: ${lat} hip ${eti} (${icdCode}).
@@ -9018,7 +9063,7 @@ Counseling: Reviewed the natural history of hip arthritis and the role of activi
           : `MEDICAL DECISION MAKING (MDM), ASSESSMENT & PLAN:
 Diagnosis: ${lat} hip ${eti} (${icdCode}).
 ${structPlan || "1. Discussed treatment options including continued conservative management (activity modification, physical therapy, NSAIDs, injection) and surgical options; patient will consider options and follow up."}
-Shared Decision-Making: Risks, benefits, and alternatives of operative and nonoperative care were reviewed; no definitive surgical decision was made at today's visit.${preloadedOrders ? `\nOrders: ${preloadedOrders}` : ""}`;
+Shared Decision-Making: Risks, benefits, and alternatives of operative and nonoperative care were reviewed with the patient.${preloadedOrders ? `\nOrders: ${preloadedOrders}` : ""}`;
 
         note = `ADULT RECONSTRUCTION CLINICAL CONSULTATION - NEW HIP
 PATIENT: ${ptName} | DEMOGRAPHICS: ${ageGender}
@@ -9043,7 +9088,9 @@ ${hipPlanSection}`;
         if (type === "new_knee_left") lat = "Left";
         else if (type === "new_knee_right") lat = "Right";
         else if (type === "new_knee_bilat") lat = "Bilateral";
-        const comp = document.getElementById("kneeComp") ? document.getElementById("kneeComp").value : "Tricompartmental";
+        const compRaw = document.getElementById("kneeComp") ? document.getElementById("kneeComp").value : "Tricompartmental";
+        const isPartialKnee = compRaw === "Isolated Medial" || /\b(?:partial\s+knee|uka\b|muka\b|unicompartmental|oxford\s+(?:partial|knee|uka))\b/i.test(`${structPlan} ${combinedRawDictation}`);
+        const comp = (isPartialKnee && compRaw === "Tricompartmental") ? "Isolated Medial" : compRaw;
         const rom = localCues.kneeROM || (document.getElementById("kneeROM") ? document.getElementById("kneeROM").value : "0° - 110°");
         const stab = document.getElementById("kneeStab") ? document.getElementById("kneeStab").value : "Stable varus/valgus, intact ACL";
 
@@ -9053,9 +9100,13 @@ ${hipPlanSection}`;
           "Bilateral": "M17.0 — Bilateral primary osteoarthritis of knee"
         };
         const icdCode = kneeIcdMap[lat] || `M17.11 — Primary osteoarthritis, ${lat} knee`;
-        const cptCode = comp === "Isolated Medial" ? "27446 (Unicompartmental Knee Arthroplasty)" : "27447 (Total Knee Arthroplasty)";
+        const cptCode = isPartialKnee ? "27446 (Unicompartmental / Partial Knee Arthroplasty)" : "27447 (Total Knee Arthroplasty)";
         const isSurgicalKnee = visitDisposition === "surgical_candidate";
-        const kneeDxLabel = comp === "Tricompartmental" ? `${lat} knee osteoarthritis` : `${lat} knee ${comp.toLowerCase()} osteoarthritis`;
+        const isConsideringKnee = visitDisposition === "surgical_candidate_considering";
+        const kneeDxLabel = comp === "Tricompartmental" ? `${lat} knee osteoarthritis` : `${lat} knee ${comp.toLowerCase()} compartment osteoarthritis`;
+        const kneeRisksBenefitsBlock = isPartialKnee
+          ? `Reviewed the risks, benefits, and alternatives of elective ${lat} Unicompartmental (Partial) Knee Arthroplasty (CPT 27446) versus continued nonoperative management or total knee arthroplasty. Discussed the expected benefits of partial knee arthroplasty (native ligament and bone preservation, faster recovery, and more natural knee kinematics) as well as material surgical risks including periprosthetic joint infection, bleeding, DVT/PE, neurovascular injury, stiffness, persistent discomfort, periprosthetic fracture (including medial tibial plateau fracture), polyethylene bearing dislocation or wear, implant loosening, progression of osteoarthritis in the unresurfaced compartments, potential intraoperative conversion to total knee arthroplasty if warranted upon direct compartment/ACL inspection, possible need for future revision surgery, and medical/anesthesia-related complications.`
+          : `Reviewed the risks, benefits, and alternatives of elective ${lat} Total Knee Arthroplasty (CPT 27447) versus continued nonoperative management, including operative technique, multimodal analgesia (adductor canal block), rapid rehabilitation and early ROM protocol, and material surgical risks including periprosthetic joint infection, bleeding, DVT/PE, neurovascular injury (including peroneal nerve palsy), stiffness/arthrofibrosis, instability, extensor mechanism disruption, periprosthetic fracture, implant loosening or wear, persistent discomfort, and medical/anesthesia-related complications.`;
         const kneeMeasurements = [];
         if (rom && rom !== "0° - 110°") kneeMeasurements.push(`ROM ${rom}`);
         if (stab && stab !== "Stable varus/valgus, intact ACL") kneeMeasurements.push(`Stability: ${stab}`);
@@ -9093,10 +9144,15 @@ Patient has completed and exhausted >12 weeks (3+ months) of structured nonopera
         const kneePlanSection = isSurgicalKnee
           ? `MEDICAL DECISION MAKING (MDM), ASSESSMENT & PLAN:
 1. Diagnosis: End-stage ${comp} osteoarthritis of the ${lat} knee (${icdCode}), refractory to >12 weeks of comprehensive conservative management.
-2. Surgical Indication & Shared Decision-Making: Indicated for joint arthroplasty — discussed continued nonoperative care versus surgical reconstruction (${cptCode}); patient elects to proceed and meets clinical, radiographic, and payer medical necessity criteria.
-3. Informed Consent & Counseling: Reviewed operative technique, multimodal analgesia (adductor canal block), early ROM/ambulation protocol, and risks (periprosthetic infection, stiffness/arthrofibrosis, DVT/PE, neurovascular injury, instability, implant loosening, and persistent discomfort).
-4. Preoperative surgical clearance initiated: Screened for modifiable surgical risk factors (absence of active infection, dental clearance, glycemic control, and DVT chemoprophylaxis plan).
+2. Surgical Indication & Shared Decision-Making: Patient is an appropriate surgical candidate for elective ${lat} ${isPartialKnee ? "Unicompartmental (Partial) Knee Arthroplasty" : "Total Knee Arthroplasty"} (${cptCode}) and meets clinical, radiographic, and payer medical necessity criteria.
+3. Risks, Benefits & Alternatives (Informed Consent & Counseling): ${kneeRisksBenefitsBlock}
+4. Preoperative Optimization & Clearance: Screened for modifiable surgical risk factors (absence of active infection, dental clearance, glycemic control, and multimodal DVT chemoprophylaxis plan).
 5. Plan: ${structPlan || instructions}${preloadedOrders ? ` | Day-Of Workup: ${preloadedOrders}` : ""}`
+          : isConsideringKnee
+          ? `MEDICAL DECISION MAKING (MDM), ASSESSMENT & PLAN:
+1. Diagnosis: End-stage ${comp} osteoarthritis of the ${lat} knee (${icdCode}).
+2. Surgical Candidacy & Plan: ${structPlan || `Patient is an appropriate surgical candidate for elective ${lat} ${isPartialKnee ? "Unicompartmental (Partial) Knee Arthroplasty" : "Total Knee Arthroplasty"} (${cptCode}) and will notify the clinic when ready to proceed with surgical scheduling.`}
+3. Risks, Benefits & Alternatives Counseling: ${kneeRisksBenefitsBlock}${preloadedOrders ? `\n4. Orders: ${preloadedOrders}` : ""}`
           : visitDisposition === "nonoperative"
           ? `MEDICAL DECISION MAKING (MDM), ASSESSMENT & PLAN — NONOPERATIVE / CONSERVATIVE MANAGEMENT:
 Diagnosis: ${kneeDxLabel} (${icdCode}).
@@ -9105,7 +9161,7 @@ Counseling: Reviewed the natural history of knee arthritis and the role of activ
           : `MEDICAL DECISION MAKING (MDM), ASSESSMENT & PLAN:
 Diagnosis: ${kneeDxLabel} (${icdCode}).
 ${structPlan || "1. Discussed treatment options including continued conservative management (activity modification, physical therapy, NSAIDs, bracing, injection) and surgical options; patient will consider options and follow up."}
-Shared Decision-Making: Risks, benefits, and alternatives of operative and nonoperative care were reviewed; no definitive surgical decision was made at today's visit.${preloadedOrders ? `\nOrders: ${preloadedOrders}` : ""}`;
+Shared Decision-Making: Risks, benefits, and alternatives of operative and nonoperative care were reviewed with the patient.${preloadedOrders ? `\nOrders: ${preloadedOrders}` : ""}`;
 
         note = `ADULT RECONSTRUCTION CLINICAL CONSULTATION - NEW KNEE
 PATIENT: ${ptName} | DEMOGRAPHICS: ${ageGender}
