@@ -5158,8 +5158,42 @@ Extract and return ONLY valid JSON matching:
     }
 
     // --- Two-Stage Gemini Audio & Section-by-Section Structuring Pipeline ---
+    function stripSpeechDisfluencies(rawText) {
+      let s = String(rawText || "");
+      if (!s.trim()) return "";
+
+      // Preserve line breaks while cleaning each line so structured notes keep exact layout
+      return s.split(/\r?\n/).map(line => {
+        let out = line;
+        // 1. Remove unambiguous hesitation fillers (uh, uhh, um, umm, uhm, erm, hmm) with adjacent filler punctuation
+        out = out.replace(/(?:,\s*|\s+)?\b(?:u+h+m*|u+m+h*|e+r+m+|h+m+m+)\b(?:[,.!?\u2026-]+|\s+)?/gi, (match, lead) => {
+          // If filler was right after a period/colon/start-of-line, keep a single space or empty; if surrounded by commas, drop one comma
+          if (match.startsWith(",")) return " ";
+          return " ";
+        });
+        // 2. Remove lowercase hesitation "er," / "ah," ONLY when lowercase & paired with hesitation comma/ellipsis (NEVER touch uppercase "ER"!)
+        out = out.replace(/(?:,\s*|\s+)(?:er|ah+)(?:,\s*|\.\.\.\s*)/g, " ");
+        out = out.replace(/^(?:Er|Ah+),\s+/g, "");
+        // 3. Collapse immediate duplicate stuttered words (e.g. "the the", "she she") left after filler removal
+        out = out.replace(/\b(the|a|an|he|she|we|i|to|in|on|of|for|with|is|was|has|had|her|his)\s+\1\b/gi, "$1");
+        // 4. Clean up stray punctuation spacing left behind
+        out = out
+          .replace(/\s+([,.;:!?])/g, "$1")
+          .replace(/([,;:]){2,}/g, "$1")
+          .replace(/\.\s*,/g, ".")
+          .replace(/,\s*\./g, ".")
+          .replace(/:\s*,/g, ":")
+          .replace(/\s{2,}/g, " ")
+          .replace(/^[,;\s]+/, "")
+          .trim();
+        // 5. Re-capitalize start of line or sentence if a leading filler was removed
+        out = out.replace(/(^|[.!?]\s+)([a-z])/g, (m, p1, p2) => p1 + p2.toUpperCase());
+        return out;
+      }).join("\n").trim();
+    }
+
     function splitDictationIntoClinicalSections(rawText) {
-      const text = String(rawText || "").trim();
+      const text = stripSpeechDisfluencies(rawText);
       if (!text) {
         return { subjective_hpi: "", physical_exam: "", radiographic_findings: "", assessment_and_plan: "" };
       }
@@ -5408,13 +5442,13 @@ IN-CLINIC PROCEDURE NOTE (CPT 20610 / 20611)
       const opIn = parsed.operative_details !== undefined ? parsed.operative_details : null;
 
       if (hpiIn !== undefined && hpiIn !== null && String(hpiIn).trim() !== "") {
-        activeStructuredSections.subjective_hpi = String(hpiIn).trim();
+        activeStructuredSections.subjective_hpi = stripSpeechDisfluencies(hpiIn);
       }
       if (peIn !== undefined && peIn !== null && String(peIn).trim() !== "") {
-        activeStructuredSections.physical_exam = String(peIn).trim();
+        activeStructuredSections.physical_exam = stripSpeechDisfluencies(peIn);
       }
       if (xrIn !== undefined && xrIn !== null && String(xrIn).trim() !== "") {
-        const xrSplit = stripImpressionAndPlanFromImaging(String(xrIn).trim());
+        const xrSplit = stripImpressionAndPlanFromImaging(stripSpeechDisfluencies(xrIn));
         if (xrSplit.cleanXray) {
           activeStructuredSections.radiographic_findings = xrSplit.cleanXray;
         }
@@ -5423,10 +5457,10 @@ IN-CLINIC PROCEDURE NOTE (CPT 20610 / 20611)
         }
       }
       if (planIn !== undefined && planIn !== null && String(planIn).trim() !== "") {
-        activeStructuredSections.assessment_and_plan = String(planIn).trim();
+        activeStructuredSections.assessment_and_plan = stripSpeechDisfluencies(planIn);
       }
       if (opIn !== undefined && opIn !== null && String(opIn).trim() !== "") {
-        activeStructuredSections.operative_details = String(opIn).trim();
+        activeStructuredSections.operative_details = stripSpeechDisfluencies(opIn);
       }
       if (parsed.visitDisposition && ["nonoperative", "surgical_candidate", "undecided"].includes(parsed.visitDisposition)) {
         activeStructuredSections.visitDisposition = parsed.visitDisposition;
@@ -5671,7 +5705,7 @@ IN-CLINIC PROCEDURE NOTE (CPT 20610 / 20611)
 
       // Whole-Note Synthesis Check: If AI generated the full clinical note, write directly and lock to avoid clobbering
       if (parsed.finalClinicalNote && String(parsed.finalClinicalNote).trim()) {
-        let finalNote = sanitizeFinalNoteImagingSection(String(parsed.finalClinicalNote).trim());
+        let finalNote = stripSpeechDisfluencies(sanitizeFinalNoteImagingSection(String(parsed.finalClinicalNote).trim()));
         const activeModNow = document.getElementById("templateSelect") ? document.getElementById("templateSelect").value : "";
         const activeProcNow = (document.getElementById("clinicProcType") ? document.getElementById("clinicProcType").value : "none") || "none";
         if (activeProcNow !== "none" && !activeModNow.startsWith("op_") && !/IN-CLINIC PROCEDURE NOTE|CPT\s*2061[01]/i.test(finalNote)) {
@@ -5887,7 +5921,7 @@ IN-CLINIC PROCEDURE NOTE (CPT 20610 / 20611)
             data.text ||
             "";
           if (String(extractedText).trim()) {
-            return String(extractedText).trim();
+            return stripSpeechDisfluencies(String(extractedText).trim());
           }
         }
         console.warn("Stage 1 Interactions API non-OK or empty, falling back to gemini-2.5-flash multimodal audio:", data.error || res.status);
@@ -5897,8 +5931,8 @@ IN-CLINIC PROCEDURE NOTE (CPT 20610 / 20611)
       }
 
       // Automatic Fallback: Resilient multi-model Gemini multimodal audio transcription (gemini-3.8-flash / gemini-3.0-flash / auto-discovered Flash model) with 25-second timeout
-      const fallbackPrompt = `Transcribe this orthopaedic clinical/surgical dictation audio accurately in English (en-US) using smart clinical formatting (remove disfluencies/stutters, resolve spoken self-corrections, and output ONLY the clean transcript text without commentary). Bias recognition toward this custom orthopaedic vocabulary:\n${customVocab.join(", ")}`;
-      return await executeGeminiGenerateContentWithFallback(apiKey, (model, allowExtraConfig) => {
+      const fallbackPrompt = `Transcribe this orthopaedic clinical/surgical dictation audio accurately in English (en-US) using clean clinical formatting. STRICTLY OMIT all spoken verbal fillers, hesitations, and disfluencies ("uh", "uhh", "um", "umm", "uhm", "er", "erm", "ah", "hmm", stutters, and false starts), resolve spoken self-corrections, and output ONLY the clean transcript text without commentary. Bias recognition toward this custom orthopaedic vocabulary:\n${customVocab.join(", ")}`;
+      const fallbackRaw = await executeGeminiGenerateContentWithFallback(apiKey, (model, allowExtraConfig) => {
         const bodyObj = {
           contents: [
             {
@@ -5914,6 +5948,7 @@ IN-CLINIC PROCEDURE NOTE (CPT 20610 / 20611)
         }
         return bodyObj;
       }, 25000);
+      return stripSpeechDisfluencies(fallbackRaw);
     }
 
     // Reference Blueprint Generator for Whole-Note Template Synthesis
@@ -6376,7 +6411,7 @@ Your primary mission is to generate the complete, polished, ready-to-paste clini
 DR. SCHULTE'S CLINICAL & OPERATIVE PREFERENCES:
 - Practice Defaults: Adult Reconstruction (Zimmer Biomet Persona TKA, Oxford UKA, G7 Acetabular Shell [standard G7 — NEVER write "OsseoTi" unless explicitly dictated]/Taperloc/Avenir/Z1 DA-THA, Arcos modular revision); Trauma (Synthes VA-LCP/TFNA, Stryker Gamma4/Hoffmann); DEFAULT Skin Closure is ALWAYS Stratafix barbed sutures reinforced with Sylke adhesive mesh and sterile Aquacel Ag surgical dressing (NEVER default to Dermabond Prineo in operative notes OR post-op notes unless the surgeon explicitly dictates "Prineo" or "Mepilex"; use Prevena ciNPT only if dictated or recorded as Prevena).
 - Note Synthesis Guidelines:
-  1. Produce the full, ready-to-paste note directly into 'finalClinicalNote'. Do not omit any sections; provide complete, grammatically sound clinical documentation.
+  1. Produce the full, ready-to-paste note directly into 'finalClinicalNote'. Do not omit any sections; provide complete, grammatically sound clinical documentation. STRICTLY REMOVE all spoken verbal fillers and disfluencies ("uh", "uhh", "um", "umm", "uhm", "erm", stutters, false starts) — never include them anywhere in 'finalClinicalNote' or any JSON field.
   2. STRICT SECTION ROUTING & SPOKEN TRIGGER-WORD PROTOCOL (CRITICAL):
      - NEVER dump the entire dictation into HPI / SUBJECTIVE! You MUST parse spoken clinical transition cues and route every sentence strictly to its proper clinical section:
        * Everything BEFORE exam/imaging/impression triggers (symptoms, pain, function, interval recovery, meds, PT) -> HPI / SUBJECTIVE ONLY.
@@ -7441,7 +7476,7 @@ Generate and return ONLY the complete refined clinical note:`;
     }
 
     function writeStage1TranscriptToDictationBox(cleanTranscript) {
-      const trimmed = String(cleanTranscript || "").trim();
+      const trimmed = stripSpeechDisfluencies(cleanTranscript);
       if (!trimmed) return "";
       const box = document.getElementById("dictationBox");
       const focusTextarea = document.getElementById("focusModalTranscript");
