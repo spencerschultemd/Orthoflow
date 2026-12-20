@@ -4927,6 +4927,21 @@ ${enc.planSummary || 'Standard orthopedic management and follow-up protocol.'}`;
       }
     }
 
+    function isSchedulePatientCancelled(pt) {
+      if (!pt || typeof pt !== "object") return true;
+      if (pt.isCancelled === true || pt.cancelled === true || pt.canceled === true) return true;
+      const statusText = String(pt.status || pt.apptStatus || "").trim();
+      const cancelStatusRx = /\b(?:cancel(?:ed|led|lation)?|cxl|cx|cnc|no[\s-]*show|noshow|dns|resched(?:uled)?|lwbs|left\s+without|void|deleted)\b/i;
+      if (statusText && cancelStatusRx.test(statusText)) return true;
+      const nameText = String(pt.name || "").trim();
+      if (/\b(?:cancel(?:ed|led)|cxl|no[\s-]*show|blocked|hold\s+slot|unavailable)\b/i.test(nameText)) return true;
+      const reasonText = String(pt.visitReason || "").trim();
+      // Catch schedule rows where the cancellation status leaked into visitReason (without false-positiving on "prior surgery canceled")
+      if (/^(?:[\[\(\s*-]*)(?:cancel(?:ed|led)|cxl|no[\s-]*show|resched(?:uled)?)\b/i.test(reasonText)) return true;
+      if (/\b(?:appt|appointment|visit|encounter)\s+(?:is\s+|was\s+)?(?:cancel(?:ed|led)|rescheduled|no[\s-]*show)\b/i.test(reasonText)) return true;
+      return false;
+    }
+
     // --- Direct Gemini Vision Schedule Photo Extractor (Auto-Routes by Detected Date) ---
     async function processSchedulePhotos(input) {
       if (!input.files || input.files.length === 0) return;
@@ -4939,19 +4954,28 @@ ${enc.planSummary || 'Standard orthopedic management and follow-up protocol.'}`;
 
       progressBox.classList.remove("hidden");
       let totalAdded = 0;
+      let totalSkippedCancelled = 0;
       let lastDetectedDate = currentClinicDate;
 
-      const prompt = `You are an orthopedic clinic schedule parser. Analyze this clinic schedule or face sheet image.
+      const prompt = `You are an orthopedic clinic schedule parser (including MHS GENESIS / Cerner / Epic clinic schedules). Analyze this clinic schedule or face sheet image carefully.
+CRITICAL FILTERING RULE — EXCLUDE CANCELLED APPOINTMENTS:
+Inspect the appointment status column, icons, color coding, and row markings (e.g. "Canceled", "Cancelled", "CXL", "CX", "CNC", "No Show", "NS", "Rescheduled", "LWBS", or crossed-out / struck-through rows).
+- DO NOT create encounters for cancelled, no-show, rescheduled, or crossed-out appointments — OMIT them from the "patients" array completely (or if uncertain, set "isCancelled": true and record the exact text in "status").
+- Only extract ACTIVE / scheduled / checked-in / confirmed patient appointments.
+
 Extract:
 1. "clinicDate": The appointment date shown on the schedule in strict "YYYY-MM-DD" format (e.g., "2026-11-17"). If no year is shown, assume 2026. If no date is visible at all, return null.
-2. "patients": An array of EVERY distinct patient encounter visible in the image. Each object must have:
+2. "skippedCancelledCount": integer count of cancelled / no-show / rescheduled rows you saw and excluded from the schedule image.
+3. "patients": An array of EVERY distinct ACTIVE (non-cancelled) patient encounter visible in the image. Each object must have:
    - "name": string ("Last, First")
    - "ageGender": string (e.g. "64M", "71F", or "Adult" if not visible)
    - "apptTime": string (e.g. "08:30", or "")
+   - "status": string (exact appointment status shown on schedule, e.g. "Confirmed", "Checked In", "Scheduled", "Canceled", "No Show", or "")
+   - "isCancelled": boolean (true if the appointment is cancelled, no-show, rescheduled, or crossed out; false if active)
    - "visitReason": string (chief complaint, referral reason, or post-op note visible on schedule)
    - "predictedModule": one of ["postop", "new_hip", "new_knee", "painful_joint", "telehealth", "sports", "hip_fx", "gen_fx"] based on the visit reason.
 
-Return ONLY valid JSON matching: { "clinicDate": "YYYY-MM-DD" | null, "patients": [...] }`;
+Return ONLY valid JSON matching: { "clinicDate": "YYYY-MM-DD" | null, "skippedCancelledCount": 0, "patients": [...] }`;
 
       try {
         for (let i = 0; i < files.length; i++) {
@@ -4977,13 +5001,21 @@ Return ONLY valid JSON matching: { "clinicDate": "YYYY-MM-DD" | null, "patients"
             : currentClinicDate;
           lastDetectedDate = targetDate;
 
+          if (typeof result.skippedCancelledCount === "number" && result.skippedCancelledCount > 0) {
+            totalSkippedCancelled += result.skippedCancelledCount;
+          }
+
           const extractedPatients = Array.isArray(result) ? result : (result.patients || []);
 
           if (extractedPatients.length > 0) {
             const existingEncounters = getClinicEncounters(targetDate);
 
             for (const pt of extractedPatients) {
-              if (!pt.name) continue;
+              if (!pt || !pt.name) continue;
+              if (isSchedulePatientCancelled(pt)) {
+                totalSkippedCancelled++;
+                continue;
+              }
               const registryMatch = findCaseInLocalRegistry(pt.name);
               const existingEnc = existingEncounters.find(e => e && (e.name.toLowerCase() === pt.name.toLowerCase() || namesMatchTokens(e.name, pt.name)));
               if (existingEnc) {
@@ -5032,9 +5064,10 @@ Return ONLY valid JSON matching: { "clinicDate": "YYYY-MM-DD" | null, "patients"
 
         progressBar.style.width = "100%";
         percentText.innerText = "100%";
+        const skippedNote = totalSkippedCancelled > 0 ? ` (Skipped ${totalSkippedCancelled} cancelled)` : "";
         statusText.innerText = totalAdded > 0
-          ? `Added ${totalAdded} encounters to ${currentClinicDate} ✓`
-          : `No new patients detected on ${currentClinicDate}.`;
+          ? `Added ${totalAdded} encounters to ${currentClinicDate} ✓${skippedNote}`
+          : `No new active patients detected on ${currentClinicDate}${skippedNote}.`;
 
         const updatedList = getClinicEncounters(currentClinicDate);
         if (updatedList.length > 0 && !activeEncounterId) {
