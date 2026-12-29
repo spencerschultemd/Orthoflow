@@ -357,6 +357,10 @@
             <span>⏸️</span>
             <span>Pause</span>
           </button>
+          <button type="button" onclick="playLastRecordedAudio()" id="playLastAudioBtn" class="hidden px-2.5 py-1.5 rounded-xl bg-slate-800 border border-slate-700 hover:bg-slate-700 text-xs font-semibold text-sky-300 flex items-center gap-1 transition-colors" title="Play back your last recorded dictation audio to verify microphone clarity">
+            <span>▶</span>
+            <span>Listen</span>
+          </button>
           <button type="button" onclick="parseDictationWithAI()" id="aiParseBtn" class="px-2.5 py-1.5 rounded-xl bg-purple-600/80 hover:bg-purple-500 border border-purple-400/40 text-xs font-semibold text-white active:bg-purple-700 flex items-center gap-1 transition-colors" title="Run Stage 2 section-by-section AI structuring on current transcript">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
@@ -4713,7 +4717,13 @@ NOTES:
         templateLockedByUser: isTemplateLockedByUser,
         exported: prevRecord.exported === true,
         flaggedIncomplete: prevRecord.flaggedIncomplete === true,
-        assembledNote: document.getElementById("noteOutput") ? document.getElementById("noteOutput").value : (prevRecord.assembledNote || "")
+        assembledNote: (() => {
+          const curVal = document.getElementById("noteOutput") ? document.getElementById("noteOutput").value : "";
+          if (/^\s*(?:⏳|⚠️\s*AI Note Generation Failed)/i.test(curVal)) {
+            return prevRecord.assembledNote || "";
+          }
+          return curVal || (prevRecord.assembledNote || "");
+        })()
       };
 
       if (existingIdx >= 0) {
@@ -4818,7 +4828,13 @@ NOTES:
       }
 
       lookupPatient(false);
-      assembleNote(true);
+      if (enc.assembledNote && String(enc.assembledNote).trim() && !/^\s*(?:⏳|⚠️\s*AI Note Generation Failed)/i.test(enc.assembledNote)) {
+        const noteBox = document.getElementById("noteOutput");
+        if (noteBox) noteBox.value = enc.assembledNote;
+        setManualNoteEditLock(true);
+      } else {
+        assembleNote(true);
+      }
       renderClinicRosterUI();
       if (enlargeToFullScreen) {
         enterFullScreenEncounterFocusMode();
@@ -5929,7 +5945,10 @@ IN-CLINIC PROCEDURE NOTE (CPT 20610 / 20611)
         lookupPatient(false);
       }
       const resolvedAgeGender = parsed.ageGender || localCues.ageGender;
-      if (resolvedAgeGender) document.getElementById("ptAgeGender").value = resolvedAgeGender;
+      const ageEl = document.getElementById("ptAgeGender");
+      if (resolvedAgeGender && ageEl && (!ageEl.value.trim() || /^adult$/i.test(ageEl.value.trim()))) {
+        ageEl.value = resolvedAgeGender;
+      }
 
       const resolvedLat = parsed.laterality || localCues.laterality;
       if (resolvedLat && document.getElementById("lat")) document.getElementById("lat").value = resolvedLat;
@@ -6299,7 +6318,6 @@ IN-CLINIC PROCEDURE NOTE (CPT 20610 / 20611)
       else if (/mpeg|mp3/i.test(actualMime)) ext = "mp3";
 
       const whisperModels = ["whisper-large-v3", "whisper-large-v3-turbo"];
-      const safeSpellingPrompt = "Orthopaedic clinic and operative dictation by Dr. Spencer Schulte: arthroplasty, Zimmer Biomet Persona CR PS MC, G7, Z1, Oxford UKA, Arcos, Stratafix, Sylke, Aquacel Ag, Prevena, Iovera, Celestone, Marcaine, Stinchfield, FADIR.";
       let lastErr = "Groq Whisper unavailable";
 
       for (const wModel of whisperModels) {
@@ -6309,7 +6327,7 @@ IN-CLINIC PROCEDURE NOTE (CPT 20610 / 20611)
         fd.append("language", "en");
         fd.append("temperature", "0");
         fd.append("response_format", "verbose_json");
-        fd.append("prompt", safeSpellingPrompt);
+        // Intentionally omit 'prompt' so Whisper never loops/bleeds prompt text on quiet audio!
 
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 30000);
@@ -6803,12 +6821,24 @@ A therapeutic injection of hyaluronic acid viscosupplementation with local anest
 There were no complications. Patient tolerated the injection well. The patient was instructed to ice the area upon leaving clinic and refrain from strenuous overuse over the next 3 days. The patient was instructed to go to the emergency room if any unusual pain, persistent swelling, erythema, or systemic fever occurred in the injected area.`;
       }
 
-      // 4. NEW HIP OA (LEFT / RIGHT / BILATERAL) — Doximity pp. 21-29 + OrthoFlow Preferences
+      // 4. NEW HIP OA (LEFT / RIGHT / BILATERAL) — Doximity pp. 21-29 + OrthoFlow Preferences + Trochanteric Bursitis Adaptation
       if (moduleType === "new_hip" || moduleType.startsWith("new_hip")) {
         const isBilat = moduleType === "new_hip_bilat" || lat === "Bilateral";
         const sideLabel = isBilat ? "bilateral" : latLower;
         const sideCap = isBilat ? "Bilateral" : lat;
         const sideUpper = isBilat ? "BILATERAL" : latUpper;
+        const rawHipDict = String(dictationText || (document.getElementById("dictationBox") ? document.getElementById("dictationBox").value : "") || "");
+        const isPrimaryBursitisNoOa = /\b(?:trochanteric\s+bursitis|greater\s+trochanteric\s+pain|gtps|lateral\s+hip\s+pain|gluteal\s+tendin\w*)\b/i.test(rawHipDict)
+          && !/\b(?:bone[\s-]on[\s-]bone|severe\s+(?:hip\s+)?(?:oa|osteoarthritis)|end[\s-]stage|candidate\s+for\s+(?:a\s+)?(?:total\s+)?hip|total\s+hip\s+arthroplasty|\btha\b)\b/i.test(rawHipDict);
+        const hipBursitisOverride = isPrimaryBursitisNoOa
+          ? `\nIMPORTANT DIAGNOSIS ADAPTATION (TROCHANTERIC BURSITIS / LATERAL HIP PAIN — NOT SEVERE OA):
+- The surgeon dictated lateral hip pain / greater trochanteric bursitis (NOT severe bone-on-bone osteoarthritis or THA candidacy).
+- DO NOT write "bone-on-bone arthritis", "severe joint space narrowing", or "degenerative arthritis of the hip" unless explicitly dictated!
+- In HPI: Localize pain to the lateral hip / greater trochanter (aggravated by side-lying, stairs, or walking as dictated).
+- In Physical Exam: Document tenderness to palpation over the ${sideLabel} greater trochanter; default Stinchfield and FADIR to NEGATIVE unless explicitly dictated positive.
+- In IMAGING INTERPRETATION: Document preserved ${sideLabel} hip joint space without severe degenerative osteoarthritis (or exact dictated X-ray findings).
+- In Assessment & Discussion: Diagnose ${sideLabel} Greater Trochanteric Pain Syndrome / Trochanteric Bursitis and follow Dr. Schulte's exact conservative plan (PT/gluteal strengthening, NSAIDs, ice/activity modification, and Greater Trochanteric Bursa Injection Procedure Note ONLY if an injection was performed today). OMIT the operative THA discussion and THA Informed Consent completely!\n`
+          : "";
         const hipRomBlock = isBilat
           ? `• Right Hip Range of Motion:
   - Flexion Contracture: 0 degrees (absent)
@@ -6832,7 +6862,7 @@ There were no complications. Patient tolerated the injection well. The patient w
   - External Rotation: 25 degrees
   - Internal Rotation: 0 degrees`;
 
-        return `[SYSTEM DIRECTIVE: ORTHOPEDIC EXPANSION MACRO — NEW HIP OA (${sideUpper})]
+        return `[SYSTEM DIRECTIVE: ORTHOPEDIC EXPANSION MACRO — NEW HIP OA (${sideUpper})]${hipBursitisOverride}
 Role: Expert orthopedic adult reconstruction scribe for Dr. Spencer Schulte, MD (DDEAMC).
 Primary Rule: DO NOT summarize or shorten the boilerplate. Expand the complete note exactly as formatted below, even from a brief 2-3 sentence transcript.
 Terminology: Always use "arthroplasty" instead of "replacement". Never use "hip replacement".
@@ -8762,12 +8792,13 @@ Generate the complete, polished, ready-to-paste clinical note now (plain text on
       const currentPtName = (document.getElementById("ptName") ? document.getElementById("ptName").value.trim() : "") || "";
       const currentAgeGender = (document.getElementById("ptAgeGender") ? document.getElementById("ptAgeGender").value.trim() : "") || "";
 
-      const metaSystemInstruction = `You are a fast clinical metadata extractor for OrthoFlow (Dr. Spencer Schulte, MD). Extract ONLY structured practice-management fields as compact JSON. Do NOT write a full note.
-Rules:
-- oneLinerSummary: ultra-concise chief complaint/diagnosis phrase only (NO patient name or age/sex).
-- radiographic_findings: ONLY imaging findings — STOP immediately before spoken "Impression:" or "Plan:".
+      const metaSystemInstruction = `You are a strict, zero-hallucination clinical metadata extractor for OrthoFlow (Dr. Spencer Schulte, MD). Extract ONLY facts explicitly stated in the Transcript as compact JSON. Do NOT write a full note.
+STRICT ZERO-HALLUCINATION RULES:
+- Return null for ANY field not explicitly spoken in the Transcript! NEVER invent age/sex, radiographic findings, osteoarthritis, implants (e.g. Persona CPS), or surgery dates that are not literally stated in the Transcript!
+- oneLinerSummary: ultra-concise chief complaint/diagnosis phrase strictly from the Transcript (NO patient name or age/sex).
+- radiographic_findings: ONLY imaging findings literally stated in the Transcript — return null if no imaging was dictated, and STOP immediately before spoken "Impression:" or "Plan:".
 - clinicProcType: set 'inj_20610' (landmark steroid), 'inj_20611' (US-guided steroid), 'visco_20610' (HA/gel/Euflexxa), or 'asp_pji' (joint aspiration) ONLY if performed TODAY in clinic; otherwise 'none' (IM Toradol is 'none').
-- waitlistSignup.signedUpForSurgery: true ONLY if the patient is actually signing up / scheduling / electing to proceed with surgery now (false if merely considering / wants time to think / non-op).
+- waitlistSignup.signedUpForSurgery: true ONLY if the patient is actually signing up / scheduling / electing to proceed with surgery now (false otherwise).
 - explicitVoiceTemplateOverride: set ONLY if the surgeon explicitly spoke a verbal meta-command like "please use sports template"; otherwise null.`;
 
       const metaUserPrompt = `Active Template ID: "${moduleType}"
@@ -8785,6 +8816,7 @@ ${cleanTranscript}
           candidateText = await executeGeminiGenerateContentWithFallback(apiKey, (model, allowExtraConfig) => {
             const generationConfig = {
               responseMimeType: "application/json",
+              temperature: 0.0,
               maxOutputTokens: 2048
             };
             if (allowExtraConfig) {
@@ -9177,6 +9209,41 @@ Generate and return ONLY the complete refined clinical note:`;
       processOfflineAiQueue();
     });
 
+    let isStage2Generating = false;
+
+    function setStage2CopyButtonsLocked(locked) {
+      isStage2Generating = Boolean(locked);
+      const btnMap = [
+        { id: "topCopyBtn", idle: "Copy", busy: "⏳ Wait..." },
+        { id: "topCopyAndNextBtn", idle: "📋 Copy & Next →", busy: "⏳ Generating..." },
+        { id: "copyBtn", idle: "Copy Note", busy: "⏳ Generating Note..." },
+        { id: "copyAndNextBtn", idle: "📋 Copy & Next →", busy: "⏳ Generating..." },
+        { id: "dockCopyNextBtn", idle: "📋 Copy & Next →", busy: "⏳ Generating..." }
+      ];
+      btnMap.forEach(({ id, idle, busy }) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.disabled = isStage2Generating;
+        if (isStage2Generating) {
+          el.classList.add("opacity-50", "cursor-not-allowed");
+          el.innerText = busy;
+        } else {
+          el.classList.remove("opacity-50", "cursor-not-allowed");
+          if (/⏳|Wait|Generating/.test(el.innerText)) el.innerText = idle;
+        }
+      });
+      const noteBox = document.getElementById("noteOutput");
+      if (noteBox) {
+        if (isStage2Generating) {
+          noteBox.classList.add("opacity-50");
+          noteBox.setAttribute("placeholder", "⏳ Generating your Doximity-formatted clinical note...");
+        } else {
+          noteBox.classList.remove("opacity-50");
+          noteBox.removeAttribute("placeholder");
+        }
+      }
+    }
+
     function showStage2ProgressBanner(modeLabel) {
       const banner = document.getElementById("stage2StatusBanner");
       if (!banner) return;
@@ -9268,14 +9335,17 @@ Generate and return ONLY the complete refined clinical note:`;
         return;
       }
 
-      // DO NOT flash old hardcoded assembleNote() boilerplate while Stage 2 is running!
+      // DO NOT write placeholder text into #noteOutput.value (prevents Copy / AutoSave from ever grabbing "Generating...")!
+      const pinnedEncounterId = activeEncounterId;
+      const pinnedClinicDate = currentClinicDate;
       const qualityMode = getNoteQualityMode();
       const stage2Label = qualityMode === "pro"
-        ? "✨ Writing Doximity Note with Pro AI (auto-failover to Flash reasoning if needed)..."
+        ? "✨ Writing Doximity Note with Pro AI (auto-failover to Flash reasoning / Groq if needed)..."
         : "⚡ Writing Doximity Note with Fast AI (gemini-2.5-flash reasoning)...";
+      setStage2CopyButtonsLocked(true);
       showStage2ProgressBanner(stage2Label);
-      if (noteBox) {
-        noteBox.value = "⏳ Generating your Doximity-formatted clinical note...\n\nYour raw dictation is safely preserved in the Dictation box above.";
+      if (noteBox && /^\s*(?:⏳|⚠️\s*AI Note Generation Failed)/i.test(noteBox.value)) {
+        noteBox.value = "";
       }
 
       if (btn) {
@@ -9286,7 +9356,23 @@ Generate and return ONLY the complete refined clinical note:`;
       try {
         const parsed = await structureTranscriptStage2(dictationText, moduleType, matchedCaseData);
         clearStage2StatusBanner();
-        applyParsedDictationData(parsed);
+        setStage2CopyButtonsLocked(false);
+
+        if (activeEncounterId === pinnedEncounterId && currentClinicDate === pinnedClinicDate) {
+          applyParsedDictationData(parsed);
+          const noteCard = document.getElementById("noteOutputCard");
+          if (noteCard && typeof noteCard.scrollIntoView === "function") {
+            setTimeout(() => noteCard.scrollIntoView({ behavior: "smooth", block: "nearest" }), 80);
+          }
+        } else if (pinnedEncounterId) {
+          // User switched encounters while Stage 2 was finishing — safely save finished note to the original encounter!
+          const encs = getClinicEncounters(pinnedClinicDate);
+          const targetEnc = encs.find(e => e.id === pinnedEncounterId);
+          if (targetEnc && parsed.finalClinicalNote) {
+            targetEnc.assembledNote = stripSpeechDisfluencies(sanitizeFinalNoteImagingSection(String(parsed.finalClinicalNote).trim()));
+            saveClinicEncounters(pinnedClinicDate, encs);
+          }
+        }
 
         if (btn) {
           btn.innerText = "Doximity Note ✓";
@@ -9296,13 +9382,11 @@ Generate and return ONLY the complete refined clinical note:`;
           }, 1600);
         }
       } catch (err) {
+        setStage2CopyButtonsLocked(false);
         const msg = String(err && err.message ? err.message : err);
         console.warn("Stage 2 AI Parse Error:", msg);
         const isAuthOrKeyError = /api key|401|403|permission_denied/i.test(msg);
         showStage2ErrorBanner(msg);
-        if (noteBox) {
-          noteBox.value = `⚠️ AI Note Generation Failed: ${msg}\n\nYour raw dictation is safely saved above. Tap "Retry AI Note" or "Switch to Fast AI & Retry" above.`;
-        }
         const lockBadge = document.getElementById("manualEditLockBadge");
         if (lockBadge) {
           lockBadge.innerText = "⚠️ AI Failed — Tap Retry";
@@ -9644,6 +9728,26 @@ Generate and return ONLY the complete refined clinical note:`;
       return "";
     }
 
+    let lastRecordedAudioUrl = null;
+    let lastAudioPlayer = null;
+
+    function playLastRecordedAudio() {
+      if (!lastRecordedAudioUrl) {
+        alert("No recorded audio clip available yet.");
+        return;
+      }
+      try {
+        if (lastAudioPlayer) {
+          lastAudioPlayer.pause();
+          lastAudioPlayer = null;
+        }
+        lastAudioPlayer = new Audio(lastRecordedAudioUrl);
+        lastAudioPlayer.play().catch(e => alert("Could not play audio: " + (e.message || e)));
+      } catch (e) {
+        alert("Could not play audio: " + (e.message || e));
+      }
+    }
+
     async function startSingleStreamAudioRecording() {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
         updateFocusModalListeningUI(false, "Microphone unavailable in this browser — type notes above and tap Done & AI Parse.");
@@ -9651,12 +9755,13 @@ Generate and return ONLY the complete refined clinical note:`;
       }
       try {
         try {
+          // Disable aggressive Android VoIP DSP (echoCancellation/noiseSuppression/AGC) which mangles continuous medical speech on Pixel Chrome!
           singleStreamMedia = await navigator.mediaDevices.getUserMedia({
             audio: {
               channelCount: 1,
-              echoCancellation: true,
-              noiseSuppression: true,
-              autoGainControl: true
+              echoCancellation: false,
+              noiseSuppression: false,
+              autoGainControl: false
             }
           });
         } catch (constraintErr) {
@@ -9665,9 +9770,16 @@ Generate and return ONLY the complete refined clinical note:`;
 
         singleStreamAudioChunks = [];
         const mimeType = resolvePreferredAudioMimeType();
-        singleStreamRecorder = mimeType
-          ? new MediaRecorder(singleStreamMedia, { mimeType })
-          : new MediaRecorder(singleStreamMedia);
+        const recOpts = {};
+        if (mimeType) recOpts.mimeType = mimeType;
+        recOpts.audioBitsPerSecond = 128000;
+        try {
+          singleStreamRecorder = new MediaRecorder(singleStreamMedia, recOpts);
+        } catch (optErr) {
+          singleStreamRecorder = mimeType
+            ? new MediaRecorder(singleStreamMedia, { mimeType })
+            : new MediaRecorder(singleStreamMedia);
+        }
 
         singleStreamRecorder.ondataavailable = (e) => {
           if (e.data && e.data.size > 0) {
@@ -9691,7 +9803,8 @@ Generate and return ONLY the complete refined clinical note:`;
         };
 
         await requestDictationWakeLock();
-        singleStreamRecorder.start(250);
+        // Record a single clean unbroken audio container (no 250ms fragmentation) for maximum Whisper clarity
+        singleStreamRecorder.start();
         return true;
       } catch (err) {
         singleStreamRecorder = null;
@@ -9725,6 +9838,14 @@ Generate and return ONLY the complete refined clinical note:`;
           const actualMime = (rec.mimeType || "audio/webm;codecs=opus").split(";")[0] || "audio/webm";
           const blob = new Blob(singleStreamAudioChunks, { type: actualMime });
           singleStreamAudioChunks = [];
+          if (blob.size > 0) {
+            if (lastRecordedAudioUrl) {
+              try { URL.revokeObjectURL(lastRecordedAudioUrl); } catch (e) {}
+            }
+            lastRecordedAudioUrl = URL.createObjectURL(blob);
+            const playBtn = document.getElementById("playLastAudioBtn");
+            if (playBtn) playBtn.classList.remove("hidden");
+          }
           resolve(blob.size > 0 ? blob : null);
         };
         try {
@@ -9949,11 +10070,8 @@ Generate and return ONLY the complete refined clinical note:`;
           writeStage1TranscriptToDictationBox(cleanTranscript);
         }
 
-        if (doneLabel) doneLabel.innerText = "Stage 2: Structuring...";
-        if (interimText) interimText.innerText = "⚡ Stage 2: Routing HPI, Physical Exam, Imaging, Plan & Waitlist...";
-
-        const modal = document.getElementById("doximityDictationModal");
-        if (modal) modal.classList.add("hidden");
+        if (doneLabel) doneLabel.innerText = "✨ Stage 2: Writing Note...";
+        if (interimText) interimText.innerText = "✨ Stage 2: Writing your Doximity clinical note — please wait a few seconds...";
 
         const currentText = (document.getElementById("dictationBox").value || "").trim();
         if (currentText) {
@@ -9963,6 +10081,8 @@ Generate and return ONLY the complete refined clinical note:`;
         console.error("Two-Stage Dictation Pipeline Error:", err);
         alert(`Dictation Pipeline Error:\n${err.message || err}`);
       } finally {
+        const modal = document.getElementById("doximityDictationModal");
+        if (modal) modal.classList.add("hidden");
         await releaseDictationWakeLock();
         if (doneBtn) doneBtn.disabled = false;
         if (doneLabel) doneLabel.innerText = "Done & AI Parse";
@@ -13239,8 +13359,20 @@ POSTOPERATIVE PLAN:
       assembleNote();
     }
 
+    function isNoteOutputReadyToCopy(rawNote) {
+      if (isStage2Generating) return false;
+      const trimmed = String(rawNote || "").trim();
+      if (!trimmed) return false;
+      if (/^(?:⏳\s*Generating|⚠️\s*AI Note Generation Failed)/i.test(trimmed)) return false;
+      return true;
+    }
+
     function copyNote() {
       const rawNote = document.getElementById("noteOutput").value;
+      if (!isNoteOutputReadyToCopy(rawNote)) {
+        alert(isStage2Generating ? "Still generating your Doximity note — please wait a few seconds!" : "No finished clinical note ready to copy yet.");
+        return;
+      }
       const ptName = document.getElementById("ptName").value || "Patient";
       const note = applyDeidentificationIfEnabled(rawNote, ptName);
       markActiveEncounterExported();
@@ -13260,6 +13392,10 @@ POSTOPERATIVE PLAN:
 
     function copyNoteAndAdvance() {
       const rawNote = document.getElementById("noteOutput").value;
+      if (!isNoteOutputReadyToCopy(rawNote)) {
+        alert(isStage2Generating ? "Still generating your Doximity note — please wait a few seconds!" : "No finished clinical note ready to copy yet.");
+        return;
+      }
       const ptName = document.getElementById("ptName").value || "Patient";
       const note = applyDeidentificationIfEnabled(rawNote, ptName);
       markActiveEncounterExported();
