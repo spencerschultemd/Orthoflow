@@ -1712,7 +1712,12 @@ NOTES:
               lastError = `Request timed out on ${model}`;
               break;
             }
-            throw fetchErr;
+            lastError = (fetchErr && fetchErr.message) ? `${fetchErr.message} (${model})` : `Network error on ${model}`;
+            if (attempt === 0) {
+              await new Promise(r => setTimeout(r, 600));
+              continue;
+            }
+            break;
           } finally {
             clearTimeout(timeoutId);
           }
@@ -1762,6 +1767,71 @@ NOTES:
       }
 
       throw new Error(lastError);
+    }
+
+    // Automatic Groq High-Speed LLM Failover (openai/gpt-oss-120b -> llama-3.3-70b-versatile) when Gemini is unreachable or blocked on hospital Wi-Fi
+    async function executeGroqChatFallback(systemText, userText, groqKey, requireJson = false) {
+      const models = requireJson
+        ? ["llama-3.3-70b-versatile", "openai/gpt-oss-120b"]
+        : ["openai/gpt-oss-120b", "llama-3.3-70b-versatile"];
+      let lastErr = "Groq chat unavailable";
+
+      for (const model of models) {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 35000);
+          try {
+            const payload = {
+              model,
+              messages: [
+                { role: "system", content: systemText },
+                { role: "user", content: userText }
+              ],
+              temperature: 0.1,
+              max_completion_tokens: requireJson ? 2048 : 8192
+            };
+            if (requireJson) {
+              payload.response_format = { type: "json_object" };
+            }
+            const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${groqKey}`
+              },
+              body: JSON.stringify(payload),
+              signal: controller.signal
+            });
+            clearTimeout(timeoutId);
+            const data = await res.json().catch(() => ({}));
+            const rawContent = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content
+              ? String(data.choices[0].message.content)
+              : "";
+            const cleanedContent = rawContent.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+            if (res.ok && !data.error && cleanedContent) {
+              return { text: cleanedContent, model: `Groq ${model.replace(/^openai\//, "")}` };
+            }
+            lastErr = (data.error && data.error.message) ? data.error.message : `HTTP ${res.status} on ${model}`;
+            if (res.status === 401 || res.status === 403) {
+              throw new Error(`Groq API Key invalid (${lastErr})`);
+            }
+            if (res.status === 429 || res.status === 503) {
+              break;
+            }
+            break;
+          } catch (err) {
+            clearTimeout(timeoutId);
+            if (err && /Groq API Key invalid/i.test(err.message || "")) throw err;
+            lastErr = err && err.name === "AbortError" ? `Groq ${model} timed out` : (err.message || String(err));
+            if (attempt === 0) {
+              await new Promise(r => setTimeout(r, 500));
+              continue;
+            }
+            break;
+          }
+        }
+      }
+      throw new Error(lastErr);
     }
 
     function getOrderedGeminiFlashModels() {
@@ -1854,7 +1924,12 @@ NOTES:
               lastError = `Request timed out on ${model}`;
               break;
             }
-            throw fetchErr;
+            lastError = (fetchErr && fetchErr.message) ? `${fetchErr.message} (${model})` : `Network error on ${model}`;
+            if (attempt === 0) {
+              await new Promise(r => setTimeout(r, 600));
+              continue;
+            }
+            break;
           } finally {
             clearTimeout(timeoutId);
           }
@@ -1904,6 +1979,71 @@ NOTES:
       }
 
       throw new Error(lastError);
+    }
+
+    // Automatic Groq High-Speed LLM Failover (openai/gpt-oss-120b -> llama-3.3-70b-versatile) when Gemini is unreachable or blocked on hospital Wi-Fi
+    async function executeGroqChatFallback(systemText, userText, groqKey, requireJson = false) {
+      const models = requireJson
+        ? ["llama-3.3-70b-versatile", "openai/gpt-oss-120b"]
+        : ["openai/gpt-oss-120b", "llama-3.3-70b-versatile"];
+      let lastErr = "Groq chat unavailable";
+
+      for (const model of models) {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 35000);
+          try {
+            const payload = {
+              model,
+              messages: [
+                { role: "system", content: systemText },
+                { role: "user", content: userText }
+              ],
+              temperature: 0.1,
+              max_completion_tokens: requireJson ? 2048 : 8192
+            };
+            if (requireJson) {
+              payload.response_format = { type: "json_object" };
+            }
+            const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${groqKey}`
+              },
+              body: JSON.stringify(payload),
+              signal: controller.signal
+            });
+            clearTimeout(timeoutId);
+            const data = await res.json().catch(() => ({}));
+            const rawContent = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content
+              ? String(data.choices[0].message.content)
+              : "";
+            const cleanedContent = rawContent.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+            if (res.ok && !data.error && cleanedContent) {
+              return { text: cleanedContent, model: `Groq ${model.replace(/^openai\//, "")}` };
+            }
+            lastErr = (data.error && data.error.message) ? data.error.message : `HTTP ${res.status} on ${model}`;
+            if (res.status === 401 || res.status === 403) {
+              throw new Error(`Groq API Key invalid (${lastErr})`);
+            }
+            if (res.status === 429 || res.status === 503) {
+              break;
+            }
+            break;
+          } catch (err) {
+            clearTimeout(timeoutId);
+            if (err && /Groq API Key invalid/i.test(err.message || "")) throw err;
+            lastErr = err && err.name === "AbortError" ? `Groq ${model} timed out` : (err.message || String(err));
+            if (attempt === 0) {
+              await new Promise(r => setTimeout(r, 500));
+              continue;
+            }
+            break;
+          }
+        }
+      }
+      throw new Error(lastErr);
     }
 
     async function callGeminiDirect(partsArray, requireJson = true) {
@@ -6796,24 +6936,48 @@ A therapeutic dose of hyaluronic acid viscosupplementation with local anesthetic
 There were no complications. Patient tolerated the injection well. The patient was instructed to ice the area upon leaving clinic and refrain from strenuous overuse over the next 3 days. The patient was instructed to go to the emergency room if any unusual pain, persistent swelling, erythema, or systemic fevers occurred.`;
       }
 
-      // 5. PAINFUL TKA (Doximity pp. 29-34 + OrthoFlow CRITICAL Anti-Fabrication & Faithful Plan Upgrade)
+      // 5. PAINFUL TKA (Doximity pp. 29-34 + Deterministic Branching: Loose/Revision vs PJI Workup vs Conservative/Reassurance)
       if (moduleType === "painful_tka" || moduleType === "painful_joint") {
-        return `[SYSTEM DIRECTIVE: ORTHOPEDIC EXPANSION MACRO — PAINFUL TKA WORKUP]
-Role: Expert adult reconstruction scribe for Dr. Spencer Schulte, MD (DDEAMC).
-Primary Rule: DO NOT summarize or shorten the HPI, Physical Exam, Imaging, or Assessment boilerplate. Expand the complete note cleanly from brief dictations.
-Terminology: Always use "arthroplasty" instead of "replacement". Never use "knee replacement".
+        const rawPtkDict = String(dictationText || (document.getElementById("dictationBox") ? document.getElementById("dictationBox").value : "") || "");
+        const isRevisionOrLoose = /\b(?:loose|loosening|revision|revise|re-?implant|explant|spacer|liner\s+exchange|poly\s+swap|failed\s+(?:tka|knee|implant|prosthes|component)|subsidence|osteolysis|mechanical\s+failure)\b/i.test(rawPtkDict);
+        const isPjiWorkup = /\b(?:esr|crp|aspirat\w*|arthrocentesis|infection\s+workup|rule\s+out\s+infection|pji|cultures?|synovial\s+fluid|alpha[- ]?defensin)\b/i.test(rawPtkDict);
 
-CRITICAL ORTHOFLOW ANTI-FABRICATION & PLAN FIDELITY RULES (OVERRIDE OLD DEFAULTS):
-1. NEVER fabricate PJI/infection workup lab results (ESR, CRP, WBC, PMN%, cultures) or pain-free intervals that were NOT dictated!
-2. NEVER claim a knee aspiration was performed today (e.g., NEVER write "The knee was aspirated using sterile technique and 10 cc of synovial fluid was collected") UNLESS Dr. Schulte explicitly dictated performing an aspiration today!
-3. NEVER add an infection/PJI workup (ordering ESR/CRP or aspiration) UNLESS Dr. Schulte explicitly dictated ordering or performing an infection workup!
-4. NEVER discuss, recommend, or plan revision arthroplasty UNLESS Dr. Schulte explicitly dictated revision arthroplasty as an option or plan!
-5. In the Discussion / Plan section, FAITHFULLY FOLLOW Dr. Schulte's EXACT dictated plan (for example: reassuring the patient that components are well-fixed, referral to IR for Iovera / genicular nerve ablation, PT, non-op pain management, OR PJI workup ONLY if dictated, OR revision discussion ONLY if dictated).
+        const imagingGuidance = isRevisionOrLoose
+          ? `• I personally reviewed and interpreted the patient's imaging consisting of 3 views of the [RIGHT/LEFT] knee (AP, lateral, and Merchant views) [as well as full-length alignment radiographs if obtained]. The [RIGHT/LEFT] knee demonstrates total knee arthroplasty with [EXACT dictated radiographic findings of component loosening, radiolucent lines, osteolysis, subsidence, or mechanical failure — DO NOT state "no evidence of component loosening" or "well-fixed"! STOP before Impression/Plan].`
+          : `• I personally reviewed and interpreted the patient's imaging consisting of 3 views of the [RIGHT/LEFT] knee (AP, lateral, and Merchant views) [as well as full-length alignment radiographs if obtained]. The [RIGHT/LEFT] knee demonstrates total knee arthroplasty components in acceptable position and alignment with no gross evidence of osteolysis, component loosening, subsidence, periprosthetic fracture, or catastrophic failure [adapt strictly to dictated radiographic findings; STOP before Impression/Plan].`;
+
+        const assessmentGuidance = isRevisionOrLoose
+          ? `• This is a [age]-year-old [male/female] status post [Right/Left] total knee arthroplasty presenting with painful, loose [right/left] total knee arthroplasty. The patient's history, physical exam, and radiographic findings are consistent with [aseptic loosening / mechanical failure of the [Right/Left] total knee arthroplasty — match exact dictated diagnosis].`
+          : `• This is a [age]-year-old [male/female] status post [Right/Left] total knee arthroplasty presenting for evaluation of painful [right/left] total knee arthroplasty. The patient's history, physical exam, and imaging are consistent with [exact dictated clinical impression].`;
+
+        const discussionBlock = isRevisionOrLoose
+          ? `Discussion
+We had a lengthy and detailed discussion with the patient regarding the clinical presentation, physical examination, and radiographic findings demonstrating loosening/failure of the [right/left] total knee arthroplasty. Given the patient's persistent pain, functional impairment, and evidence of component loosening, conservative management alone will not resolve the mechanical failure, and the patient is indicated for / requires a revision [right/left] total knee arthroplasty [adapt component scope — e.g., single-component vs. full revision — strictly to dictation].
+${isPjiWorkup ? "[Include ONLY the specific preoperative infection rule-out labs (ESR/CRP) or aspiration explicitly dictated — NEVER fabricate lab values or claim an aspiration was performed unless dictated.]\n" : ""}
+INFORMED CONSENT (REVISION TOTAL KNEE ARTHROPLASTY)
+We discussed the risks, benefits, and alternatives to a revision total knee arthroplasty in detail, including continued nonoperative observation versus surgical revision reconstruction. Patient understands that revision arthroplasty is a more complex procedure than primary arthroplasty and that risks include, but are not limited to, medical and anesthetic complications, acute or recurrent periprosthetic joint infection, bleeding and possible blood transfusion, blood clots (DVT/PE), neurovascular injury (including peroneal nerve palsy), intraoperative or postoperative periprosthetic fracture, bone loss requiring metaphyseal cones, augments, or stem extensions, extensor mechanism disruption, joint stiffness/arthrofibrosis, instability, wound healing complications, component loosening or failure, persistent pain, and potential need for further surgery. All questions pertaining to the procedure and risks were answered. [Document whether the patient elects to proceed with scheduling revision surgery, requires preoperative medical clearance / implant record retrieval, or is taking time to consider — matching the dictation faithfully.]
+
+I have personally spent 60 minutes of time including collecting the history, performing a physical examination, reviewing imaging, and counseling the patient, in addition to non-face-to-face time reviewing outside records and radiographs.`
+          : isPjiWorkup
+          ? `Discussion
+We had a detailed discussion with the patient regarding the clinical presentation, physical examination, and radiographs. To systematically evaluate the painful [right/left] total knee arthroplasty and rule out periprosthetic joint infection, we will proceed with [document ONLY the exact diagnostic labs (ESR, CRP), aspiration, CT/bone scan, or outside operative record retrieval explicitly dictated — NEVER fabricate lab results and NEVER state that an aspiration was performed today unless explicitly dictated!]. Follow-up will be arranged to review all results and determine next steps. The patient understands and is in agreement with this plan. All questions were answered to the patient's satisfaction.
+
+I have personally spent 60 minutes of time including collecting the history, performing a physical examination, reviewing imaging, and counseling the patient, in addition to non-face-to-face time reviewing outside records and radiographs.`
+          : `Discussion
+We had a thorough, reassuring discussion with the patient regarding the clinical examination and radiographic findings today. Based on examination and imaging, the [right/left] total knee arthroplasty components appear well-fixed and well-aligned without radiographic evidence of loosening or catastrophic mechanical failure. We will proceed with [follow Dr. Schulte's EXACT dictated non-operative / interventional plan faithfully — e.g., patient reassurance, referral to Interventional Radiology for Iovera / genicular nerve intervention, physical therapy, or non-operative symptom management. ZERO mention of un-dictated PJI labs, aspiration, or revision arthroplasty!]. Explicit return precautions and follow-up expectations were reviewed. The patient understands and is in agreement with this plan. All questions were answered to the patient's satisfaction.
+
+I have personally spent 45 minutes of time including collecting the history, performing a physical examination, reviewing imaging, and counseling the patient, in addition to non-face-to-face time reviewing outside records and radiographs.`;
+
+        return `[SYSTEM DIRECTIVE: ORTHOPEDIC EXPANSION MACRO — PAINFUL TKA WORKUP (${isRevisionOrLoose ? "LOOSE TKA / REVISION INDICATED" : isPjiWorkup ? "DIAGNOSTIC WORKUP" : "CONSERVATIVE / WELL-FIXED"})]
+Role: Expert adult reconstruction scribe for Dr. Spencer Schulte, MD (DDEAMC).
+Primary Rule: DO NOT summarize or shorten the HPI, Physical Exam, Imaging, or Assessment boilerplate. Expand the complete note cleanly from brief dictations, STRICTLY matching the physician's dictated diagnosis and plan.
+Terminology: Always use "arthroplasty" instead of "replacement". Never use "knee replacement".
+Anti-Fabrication Rule: NEVER fabricate ESR/CRP/WBC/aspiration lab numbers or claim an aspiration was performed unless explicitly dictated.
 
 Conditional Triggers:
 1. Referral Rule: Output "Referred by self." unless a specific referring provider or practice is mentioned in the transcript.
 2. Dynamic Laterality: Set all exam, imaging, and diagnostic planning to the affected side (Right vs. Left) based on transcript.
-3. Gait Rule: If revision surgery is explicitly dictated/planned or antalgic gait is dictated -> "The patient ambulates with an antalgic gait favoring the [right/left] lower extremity." Otherwise -> "The patient walks with a non-antalgic gait."
+3. Gait Rule: ${isRevisionOrLoose ? '"The patient ambulates with an antalgic gait favoring the [right/left] lower extremity."' : 'Honor dictated gait; default "The patient walks with a non-antalgic gait." unless antalgic is dictated.'}
 4. Category Pruning: If PMH, PSH, Medications, Allergies, Social History, Current anticoagulation, or Current smoker are NOT mentioned in the transcript, COMPLETELY OMIT those headings and their lines from the output.
 5. Physical Exam: Default to the complete normal/stable post-TKA exam below unless contradicted in the transcript; weave in EVERY dictated exam finding.
 
@@ -6835,7 +6999,7 @@ Constitutional:
 • A&Ox3, appropriate mood and affect, NAD, unlabored breathing, skin well perfused.
 
 Musculoskeletal:
-• Gait: [Insert Antalgic or Non-antalgic gait per trigger rule].
+• Gait: [${isRevisionOrLoose ? "The patient ambulates with an antalgic gait favoring the [right/left] lower extremity" : "Insert Antalgic or Non-antalgic gait per dictation"}].
 • Assistive Device: Patient is walking with no assistive device today [or specify if mentioned].
 
 [RIGHT / LEFT] LOWER EXTREMITY:
@@ -6861,28 +7025,24 @@ Vascular:
 • Toes are warm and well perfused; dorsalis pedis (DP) pulse is palpable.
 
 IMAGING INTERPRETATION:
-• I personally reviewed and interpreted the patient's imaging consisting of 3 views of the [RIGHT/LEFT] knee (AP, lateral, and Merchant views) [as well as full-length alignment radiographs if obtained]. The [RIGHT/LEFT] knee demonstrates total knee arthroplasty components in acceptable position and alignment with no gross evidence of osteolysis, component loosening, subsidence, periprosthetic fracture, or catastrophic failure [adapt strictly to dictated radiographic findings; STOP before Impression/Plan].
+${imagingGuidance}
 
 Assessment
-• This is a [age]-year-old [male/female] status post [Right/Left] total knee arthroplasty presenting for evaluation of painful [right/left] total knee arthroplasty. The patient's history, physical exam, and imaging are consistent with [exact dictated clinical impression, e.g., Painful Well-Fixed Total Knee Arthroplasty / chronic periprosthetic neuropathic pain / aseptic loosening if dictated].
-• Differential Diagnosis: [Tailor appropriately to dictation; do not imply active infection or mechanical failure if reassured as well-fixed].
+${assessmentGuidance}
 
-Discussion
-[BRANCH STRICTLY BASED ON DICTATED PLAN:]
-- IF CONSERVATIVE / REASSURANCE / INTERVENTIONAL PAIN / IR REFERRAL (e.g., Iovera / genicular nerve ablation / PT / meds):
-  Write a thorough, reassuring Discussion and clear Plan strictly documenting Dr. Schulte's EXACT dictated recommendations (e.g., reassured the patient that clinical exam and radiographs demonstrate well-fixed, well-aligned total knee arthroplasty components with no evidence of loosening or mechanical failure; placed referral to Interventional Radiology for Iovera cryoneurolysis / genicular nerve intervention as dictated; return precautions and follow-up). ZERO mention of PJI lab orders, aspiration, or revision arthroplasty!
-- IF PJI WORKUP WAS EXPLICITLY DICTATED:
-  Document ONLY the specific labs (ESR/CRP) or aspiration explicitly ordered or performed today (NEVER state an aspiration was performed unless dictated!).
-- IF REVISION ARTHROPLASTY WAS EXPLICITLY DICTATED:
-  Document the dictated mechanical/loosening failure, revision counseling, and risks/benefits/alternatives.
-
-The patient understands and is in agreement with this plan. All questions were solicited and answered to the patient's satisfaction.
-
-I have personally spent [45/60] minutes of time including collecting the history, performing a physical examination, reviewing imaging, and counseling the patient, in addition to non-face-to-face time reviewing outside records and radiographs.`;
+${discussionBlock}`;
       }
 
-      // 6. PAINFUL THA (Doximity pp. 34-41 + OrthoFlow Anti-Fabrication Upgrade)
+      // 6. PAINFUL THA (Doximity pp. 34-41 + Deterministic Loose/Revision vs Track A vs Track B)
       if (moduleType === "painful_tha") {
+        const rawThaDict = String(dictationText || (document.getElementById("dictationBox") ? document.getElementById("dictationBox").value : "") || "");
+        const isThaRevisionOrLoose = /\b(?:loose|loosening|revision|revise|re-?implant|explant|spacer|liner\s+exchange|head\s+and\s+liner|failed\s+(?:tha|hip|cup|stem|implant|prosthes|component)|subsidence|osteolysis|dislocat\w*|trunnion\w*|altr|metallosis|pseudotumor)\b/i.test(rawThaDict);
+        const thaImagingGuidance = isThaRevisionOrLoose
+          ? `• I personally reviewed and interpreted the patient's imaging consisting of 3 views: AP Pelvis, AP [Right/Left/Bilateral] Hip, and Crosstable Lateral Hip radiographs. Review reveals [EXACT dictated radiographic findings of component loosening, subsidence, radiolucent lines, osteolysis, liner wear, or mechanical failure — DO NOT state "well-fixed, well-aligned, and solid" or "no evidence of component loosening"! STOP before Impression/Plan].`
+          : `• I personally reviewed and interpreted the patient's imaging consisting of 3 views: AP Pelvis, AP [Right/Left/Bilateral] Hip, and Crosstable Lateral Hip radiographs. Review reveals total hip arthroplasty components in anatomic position and alignment. There is no radiographic evidence of catastrophic mechanical failure, component loosening, radiolucent lines, osteolysis, subsidence, component wear, or periprosthetic fracture. The hip arthroplasty appears well-fixed, well-aligned, and solid [adapt strictly to dictated radiographic findings; if lumbar x-rays reviewed, add lumbar findings; STOP before Impression/Plan].`;
+        const thaRevisionDiscussion = isThaRevisionOrLoose
+          ? `\n[REVISION THA INDICATED — USE THIS DISCUSSION & INFORMED CONSENT WHEN REVISION/LOOSENING/FAILURE IS DICTATED:]\nWe had a lengthy and detailed discussion with the patient regarding the clinical presentation, physical examination, and radiographic findings demonstrating failure/loosening of the [right/left] total hip arthroplasty. Given the patient's persistent pain, functional impairment, and mechanical failure, the patient is indicated for / requires a revision [right/left] total hip arthroplasty [adapt scope — acetabular, femoral, head/liner exchange, or full revision — strictly to dictation].\n\nINFORMED CONSENT (REVISION TOTAL HIP ARTHROPLASTY)\nWe discussed the risks, benefits, and alternatives to revision total hip arthroplasty in detail, including continued nonoperative management versus surgical revision reconstruction. Patient understands that revision hip arthroplasty carries elevated complexity and risks including, but not limited to, medical and anesthetic complications, acute or recurrent periprosthetic joint infection, bleeding and blood transfusion, blood clots (DVT/PE), neurovascular injury (including sciatic, femoral, and lateral femoral cutaneous nerves), dislocation/instability, intraoperative or postoperative periprosthetic femur or acetabular fracture, bone loss requiring modular stems, augments, cages, or allograft, leg length or offset discrepancy, abductor weakness/limp, wound healing complications, component loosening or failure, persistent pain, and potential need for further surgery. All questions were answered to the patient's satisfaction. [Document scheduling / preoperative clearance / infection rule-out labs strictly as dictated.]\n`
+          : "";
         return `[SYSTEM DIRECTIVE: POST-THA EVALUATION & BRANCHING MACRO]
 Role: Expert adult reconstruction orthopedic surgeon scribe for Dr. Spencer Schulte, MD (DDEAMC).
 Primary Rule: DO NOT summarize into an incomplete fragment. Expand the structured clinical note below.
@@ -6956,7 +7116,7 @@ Vascular:
 • Toes are warm and well perfused; dorsalis pedis (DP) pulses are palpable bilaterally.
 
 IMAGING INTERPRETATION:
-• I personally reviewed and interpreted the patient's imaging consisting of 3 views: AP Pelvis, AP [Right/Left/Bilateral] Hip, and Crosstable Lateral Hip radiographs. Review reveals total hip arthroplasty components in anatomic position and alignment. There is no radiographic evidence of catastrophic mechanical failure, component loosening, radiolucent lines, osteolysis, subsidence, component wear, or periprosthetic fracture. The hip arthroplasty appears well-fixed, well-aligned, and solid [adapt strictly to dictated radiographic findings; if lumbar x-rays reviewed, add lumbar findings; STOP before Impression/Plan].
+${thaImagingGuidance}
 
 Assessment
 [IF TRACK A:]
@@ -6969,7 +7129,7 @@ Assessment
   1. Lumbar spine radiculopathy / lumbar degenerative disc disease and spinal stenosis.
   2. Well-functioning, stable status-post [left / right / bilateral] total hip arthroplasty without clinical or radiographic evidence of component failure, loosening, or infection.
 
-Discussion
+Discussion${thaRevisionDiscussion}
 [IF TRACK A:]
 [Faithfully execute Dr. Schulte's EXACT dictated plan! If he dictated baseline labs (ESR/CRP/metal ions) and diagnostic workup, use: "I discussed with the patient today that I would like to further work up their hip pain with diagnostic testing. It is prudent to rule out infection. We will proceed with baseline labs [ONLY the labs dictated: ESR/CRP/metal ions] to rule out [infection / corrosion] as a source of their pain. [Follow-up/call plan as dictated]. If either the ESR or CRP levels are above the normal limit, they will need an aspiration of the hip joint for cell count, differential, and cultures. [Include MARS MRI if metal ions dictated]. If all laboratory workup is within normal limits, we will proceed with [dictated next step]." If instead Dr. Schulte dictated conservative care, reassurance, trochanteric injection, PT, or pain referral WITHOUT infection workup, document THAT exact plan with ZERO fabricated PJI workup or revision arthroplasty!]
 
@@ -8523,7 +8683,7 @@ UNIVERSAL RULES (NON-NEGOTIABLE):
    - Post-op TKA notes: NEVER include a "Surgical Approach:" line unless explicitly dictated.
 4. STRICT ANTI-FABRICATION & CLINICAL FIDELITY:
    - Imaging Boundary: Spoken "Impression:" or "Plan:" ALWAYS ends IMAGING INTERPRETATION and belongs in Assessment / Discussion — NEVER inside IMAGING INTERPRETATION.
-   - Painful TKA / THA: NEVER fabricate ESR/CRP/WBC/aspiration values, NEVER state an aspiration was performed unless explicitly dictated, NEVER add an infection workup or revision arthroplasty unless explicitly dictated — follow the surgeon's exact dictated plan faithfully (e.g., reassurance + IR referral for Iovera).
+   - Painful TKA / THA: Follow the exact dictated diagnosis and plan faithfully — if the surgeon dictates a loose or failed arthroplasty requiring revision, document component loosening on imaging and full revision arthroplasty counseling & informed consent (never contradict it by claiming the implant is well-fixed or reassuring non-op); conversely, if the surgeon dictates conservative care / reassurance / IR referral without infection workup or revision, follow ONLY that dictated plan without fabricating ESR/CRP/WBC/aspiration values or un-dictated revision.
    - Sports Patient: NEVER fabricate an ACL tear, meniscus tear, rotator cuff tear, positive provocative tests, or unperformed MRI.
    - Primary TKA / DA THA / mUKA Fixation: Honor exact dictated component sizes and Pressfit/Cementless vs Cemented fixation with ZERO contradiction (if pressfit/cementless is dictated, ZERO cementation text anywhere!).
    - In-Clinic Injections: Include the template's exact PROCEDURE NOTE block whenever an intra-articular knee or greater trochanteric bursa injection (steroid or hyaluronic acid) was performed today (default steroid: "An 8 cc solution of 6 cc 0.5% Marcaine and 2 cc Celestone"); completely omit the procedure note if no joint/bursa injection was performed today (exclude IM Toradol).
@@ -8547,28 +8707,47 @@ ${cleanTranscript}
 
 Generate the complete, polished, ready-to-paste clinical note now (plain text only):`;
 
-      const result = await executeGeminiNoteWriterWithFallback(apiKey, (model, allowExtraConfig) => {
-        const generationConfig = {
-          maxOutputTokens: 8192,
-          temperature: 0.1
-        };
-        // Keep full reasoning enabled on Gemini 2.5 Pro & Flash (NEVER set thinkingBudget: 0 here!)
-        if (allowExtraConfig && model.startsWith("gemini-2.5-flash")) {
-          generationConfig.thinkingConfig = { thinkingBudget: 2048 };
-        }
-        return {
-          systemInstruction: {
-            parts: [{ text: systemInstructionText }]
-          },
-          contents: [
-            {
-              role: "user",
-              parts: [{ text: userPromptText }]
+      let result = null;
+      let geminiErrMsg = "";
+      if (apiKey) {
+        try {
+          result = await executeGeminiNoteWriterWithFallback(apiKey, (model, allowExtraConfig) => {
+            const generationConfig = {
+              maxOutputTokens: 8192,
+              temperature: 0.1
+            };
+            // Keep full reasoning enabled on Gemini 2.5 Pro & Flash (NEVER set thinkingBudget: 0 here!)
+            if (allowExtraConfig && model.startsWith("gemini-2.5-flash")) {
+              generationConfig.thinkingConfig = { thinkingBudget: 2048 };
             }
-          ],
-          generationConfig
-        };
-      }, 75000);
+            return {
+              systemInstruction: {
+                parts: [{ text: systemInstructionText }]
+              },
+              contents: [
+                {
+                  role: "user",
+                  parts: [{ text: userPromptText }]
+                }
+              ],
+              generationConfig
+            };
+          }, 60000);
+        } catch (gemErr) {
+          geminiErrMsg = gemErr && gemErr.message ? gemErr.message : String(gemErr);
+          console.warn("Gemini Stage 2A failed, checking Groq failover:", geminiErrMsg);
+        }
+      }
+
+      if (!result || !result.text) {
+        const groqKey = getGroqApiKey().trim();
+        if (groqKey) {
+          showStage2ProgressBanner("⚡ Gemini unreachable on Wi-Fi — auto-failing over to Groq 120B/70B Doximity Writer...");
+          result = await executeGroqChatFallback(systemInstructionText, userPromptText, groqKey, false);
+        } else {
+          throw new Error(geminiErrMsg || "Gemini unreachable and no Groq backup key configured.");
+        }
+      }
 
       let cleanedNote = String(result.text || "").trim();
       cleanedNote = cleanedNote.replace(/^```[a-z]*\s*\n/i, "").replace(/\n```$/g, "").trim();
@@ -8600,33 +8779,53 @@ Transcript:
 ${cleanTranscript}
 """`;
 
-      const candidateText = await executeGeminiGenerateContentWithFallback(apiKey, (model, allowExtraConfig) => {
-        const generationConfig = {
-          responseMimeType: "application/json",
-          maxOutputTokens: 2048
-        };
-        if (allowExtraConfig) {
-          generationConfig.responseSchema = getStage2MetadataSchema();
-          if (model.startsWith("gemini-2.5")) {
-            generationConfig.thinkingConfig = { thinkingBudget: 0 };
-          }
+      let candidateText = "";
+      if (apiKey) {
+        try {
+          candidateText = await executeGeminiGenerateContentWithFallback(apiKey, (model, allowExtraConfig) => {
+            const generationConfig = {
+              responseMimeType: "application/json",
+              maxOutputTokens: 2048
+            };
+            if (allowExtraConfig) {
+              generationConfig.responseSchema = getStage2MetadataSchema();
+              if (model.startsWith("gemini-2.5")) {
+                generationConfig.thinkingConfig = { thinkingBudget: 0 };
+              }
+            }
+            return {
+              systemInstruction: { parts: [{ text: metaSystemInstruction }] },
+              contents: [{ role: "user", parts: [{ text: metaUserPrompt }] }],
+              generationConfig
+            };
+          }, 20000);
+        } catch (gemMetaErr) {
+          console.warn("Gemini Stage 2B metadata failed, trying Groq JSON fallback:", gemMetaErr.message);
         }
-        return {
-          systemInstruction: { parts: [{ text: metaSystemInstruction }] },
-          contents: [{ role: "user", parts: [{ text: metaUserPrompt }] }],
-          generationConfig
-        };
-      }, 25000);
+      }
+      if (!candidateText) {
+        const groqKey = getGroqApiKey().trim();
+        if (groqKey) {
+          const groqMeta = await executeGroqChatFallback(
+            metaSystemInstruction + "\nReturn a valid JSON object with keys: detectedModule, explicitVoiceTemplateOverride, patientName, ageGender, laterality, oneLinerSummary, radiographic_findings, assessment_and_plan, visitDisposition, postopInterval, clinicProcType, clinicProcJoint, clinicProcDetails, ordersNeededOnArrival, waitlistSignup.",
+            metaUserPrompt,
+            groqKey,
+            true
+          );
+          candidateText = groqMeta.text || "";
+        }
+      }
 
       return safeParseJson(candidateText, {}) || {};
     }
 
-    // STAGE 2 ORCHESTRATOR: Runs Call A (Pure-Text Doximity Note Writer) + Call B (Fast JSON Practice Sync) in Parallel
+    // STAGE 2 ORCHESTRATOR: Runs Call A (Pure-Text Doximity Note Writer) FIRST to avoid saturating mobile Wi-Fi, then Call B (Metadata Sync)
     async function structureTranscriptStage2(cleanTranscript, moduleType, matchedCase = matchedCaseData) {
       const apiKey = getGeminiApiKey().trim();
-      if (!apiKey) {
+      const groqKey = getGroqApiKey().trim();
+      if (!apiKey && !groqKey) {
         toggleApiKeyModal();
-        throw new Error("Please enter your Gemini API key first.");
+        throw new Error("Please enter your Gemini or Groq API key first.");
       }
 
       // Check for explicit verbal template override before launching Call A so Call A uses the overridden Doximity template immediately!
@@ -8636,27 +8835,25 @@ ${cleanTranscript}
         targetModule = localQuick.explicitVoiceTemplateOverride;
       }
 
-      const [noteSettled, metaSettled] = await Promise.allSettled([
-        generateDoximityClinicalNoteStage2(cleanTranscript, targetModule, matchedCase),
-        extractEncounterMetadataStage2(cleanTranscript, targetModule, matchedCase)
-      ]);
+      // Run Call A first (single clean HTTP POST — avoids competing TLS streams on hospital Wi-Fi)
+      const noteResult = await generateDoximityClinicalNoteStage2(cleanTranscript, targetModule, matchedCase);
+      if (!noteResult || !noteResult.finalClinicalNote) {
+        throw new Error("Stage 2 Note Writer returned empty note.");
+      }
 
-      const metaObj = (metaSettled.status === "fulfilled" && metaSettled.value && typeof metaSettled.value === "object")
-        ? metaSettled.value
-        : {};
-
-      if (noteSettled.status !== "fulfilled" || !noteSettled.value || !noteSettled.value.finalClinicalNote) {
-        const errMsg = noteSettled.status === "rejected" && noteSettled.reason
-          ? (noteSettled.reason.message || String(noteSettled.reason))
-          : "Stage 2 Note Writer returned empty note.";
-        throw new Error(errMsg);
+      // Run Call B (metadata sync) with non-fatal catch so metadata issues never block the note
+      let metaObj = {};
+      try {
+        metaObj = await extractEncounterMetadataStage2(cleanTranscript, targetModule, matchedCase);
+      } catch (metaErr) {
+        console.warn("Stage 2B metadata sync skipped:", metaErr.message || metaErr);
       }
 
       return {
         ...metaObj,
-        detectedModule: metaObj.explicitVoiceTemplateOverride || targetModule,
-        finalClinicalNote: noteSettled.value.finalClinicalNote,
-        writerModel: noteSettled.value.writerModel || ""
+        detectedModule: (metaObj && metaObj.explicitVoiceTemplateOverride) || targetModule,
+        finalClinicalNote: noteResult.finalClinicalNote,
+        writerModel: noteResult.writerModel || ""
       };
     }
 
@@ -8671,7 +8868,8 @@ ${cleanTranscript}
       if (!instruction) return;
 
       const apiKey = getGeminiApiKey().trim();
-      if (!apiKey) {
+      const groqKey = getGroqApiKey().trim();
+      if (!apiKey && !groqKey) {
         toggleApiKeyModal();
         return;
       }
@@ -8699,17 +8897,27 @@ Requested Refinement / Modification:
 Generate and return ONLY the complete refined clinical note:`;
 
       try {
-        const refinedResult = await executeGeminiNoteWriterWithFallback(apiKey, (model, allowExtraConfig) => {
-          const bodyObj = {
-            systemInstruction: { parts: [{ text: systemInstruction }] },
-            contents: [{ role: "user", parts: [{ text: userPrompt }] }],
-            generationConfig: { maxOutputTokens: 8192, temperature: 0.2 }
-          };
-          if (allowExtraConfig && model.startsWith("gemini-2.5-flash")) {
-            bodyObj.generationConfig.thinkingConfig = { thinkingBudget: 1024 };
+        let refinedResult = null;
+        if (apiKey) {
+          try {
+            refinedResult = await executeGeminiNoteWriterWithFallback(apiKey, (model, allowExtraConfig) => {
+              const bodyObj = {
+                systemInstruction: { parts: [{ text: systemInstruction }] },
+                contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+                generationConfig: { maxOutputTokens: 8192, temperature: 0.2 }
+              };
+              if (allowExtraConfig && model.startsWith("gemini-2.5-flash")) {
+                bodyObj.generationConfig.thinkingConfig = { thinkingBudget: 1024 };
+              }
+              return bodyObj;
+            }, 45000);
+          } catch (gemRefErr) {
+            if (!groqKey) throw gemRefErr;
           }
-          return bodyObj;
-        }, 45000);
+        }
+        if ((!refinedResult || !refinedResult.text) && groqKey) {
+          refinedResult = await executeGroqChatFallback(systemInstruction, userPrompt, groqKey, false);
+        }
         const refinedNote = refinedResult && refinedResult.text ? refinedResult.text : "";
 
         if (refinedNote && refinedNote.trim()) {
@@ -9054,9 +9262,9 @@ Generate and return ONLY the complete refined clinical note:`;
         return;
       }
 
-      if (!getGeminiApiKey().trim()) {
+      if (!getGeminiApiKey().trim() && !getGroqApiKey().trim()) {
         toggleApiKeyModal();
-        showStage2ErrorBanner("No Gemini API key configured. Tap AI Key in the header to paste your key.");
+        showStage2ErrorBanner("No Gemini or Groq API key configured. Tap AI Key in the header to paste your key.");
         return;
       }
 
@@ -9706,7 +9914,7 @@ Generate and return ONLY the complete refined clinical note:`;
       isVoiceDictating = false;
       isVoicePaused = false;
       stopFocusTimer();
-      await releaseDictationWakeLock();
+      // Keep Screen Wake Lock active through Stage 1 AND Stage 2 so Android doesn't sleep and kill fetch()!
 
       const doneBtn = document.getElementById("focusModalDoneBtn");
       const doneLabel = document.getElementById("focusModalDoneLabel");
@@ -9755,6 +9963,7 @@ Generate and return ONLY the complete refined clinical note:`;
         console.error("Two-Stage Dictation Pipeline Error:", err);
         alert(`Dictation Pipeline Error:\n${err.message || err}`);
       } finally {
+        await releaseDictationWakeLock();
         if (doneBtn) doneBtn.disabled = false;
         if (doneLabel) doneLabel.innerText = "Done & AI Parse";
         isAddendumDictationMode = false;
