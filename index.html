@@ -5553,6 +5553,51 @@ IN-CLINIC PROCEDURE NOTE (CPT 20610 / 20611)
 - Post-Procedure Tolerance & Neurovascular Check: Patient tolerated the procedure well without immediate complication. Hemostasis achieved and sterile adhesive bandage applied. Distal neurovascular status intact post-procedure (motor, sensation, and capillary refill at baseline). Post-procedure instructions reviewed (ice, relative rest 24–48 hours, monitor blood glucose if diabetic) with return precautions for fever, increasing pain, redness, warmth, or swelling.`;
     }
 
+    function detectPostopIntervalFromText(rawText) {
+      const text = String(rawText || "").trim();
+      if (!text) return { optionVal: "", displayLabel: "" };
+
+      // Multi-year follow-up (e.g. "2-year", "5 year", "10 yr", "2y postop")
+      const multiYr = text.match(/\b([2-9]|1[0-9]|20)\s*[-]?\s*(?:year|yr|y)\b(?:\s*(?:post[\s-]?op|follow[\s-]?up|annual|surveillance|visit|check|s\/p))?/i);
+      if (multiYr && /\b(?:post[\s-]?op|follow[\s-]?up|annual|surveillance|visit|check|pop|status\s+post|s\/p|out|since)\b/i.test(text)) {
+        const yrs = multiYr[1];
+        return { optionVal: "1-Year", displayLabel: `${yrs}-Year Annual` };
+      }
+
+      // Annual / yearly surveillance visit
+      if (/\b(?:annual(?:ly)?|yearly)\b/i.test(text)) {
+        const hasOneYr = /\b(?:1|one)\s*[-]?\s*(?:year|yr)\b/i.test(text);
+        return { optionVal: "1-Year", displayLabel: hasOneYr ? "1-Year Annual" : "Annual" };
+      }
+
+      // 1-year / 12-month post-op
+      if (/\b(?:(?:1|one)\s*[-]?\s*(?:year|yr)|12\s*[-]?\s*(?:month|mo)|pop\s*1\s*y|1\s*y\s*pop)\b/i.test(text)) {
+        return { optionVal: "1-Year", displayLabel: "1-Year Annual" };
+      }
+
+      // 6-month post-op
+      if (/\b(?:(?:6|six)\s*[-]?\s*(?:month|mo)|pop\s*6\s*m|6\s*m\s*pop)\b/i.test(text)) {
+        return { optionVal: "6-Month", displayLabel: "6-Month" };
+      }
+
+      // 3-month / 12-week post-op
+      if (/\b(?:(?:3|three)\s*[-]?\s*(?:month|mo)|(?:12|twelve)\s*[-]?\s*(?:week|wk)|pop\s*(?:3\s*m|12\s*w))\b/i.test(text)) {
+        return { optionVal: "12-Week", displayLabel: "12-Week (3-Month)" };
+      }
+
+      // 6-week post-op
+      if (/\b(?:(?:6|six)\s*[-]?\s*(?:week|wk)|pop\s*6\s*w|6\s*w\s*pop)\b/i.test(text)) {
+        return { optionVal: "6-Week", displayLabel: "6-Week" };
+      }
+
+      // 2-week post-op
+      if (/\b(?:(?:2|two)\s*[-]?\s*(?:week|wk)|pop\s*2\s*w|2\s*w\s*pop)\b/i.test(text)) {
+        return { optionVal: "2-Week", displayLabel: "2-Week" };
+      }
+
+      return { optionVal: "", displayLabel: "" };
+    }
+
     function extractLocalClinicalCues(rawText) {
       const text = String(rawText || "").trim();
       const s = activeStructuredSections || {};
@@ -5567,6 +5612,7 @@ IN-CLINIC PROCEDURE NOTE (CPT 20610 / 20611)
       const kneeROM = romMatch ? `${romMatch[1]}° - ${romMatch[2]}°` : "";
       const activeMod = document.getElementById("templateSelect") ? document.getElementById("templateSelect").value : "";
       const detectedProc = detectInClinicJointProcedure(text, activeMod);
+      const detectedInterval = detectPostopIntervalFromText(text);
       const summaryBase = plan || hpi || text;
       return {
         formFieldUpdates: {},
@@ -5581,6 +5627,8 @@ IN-CLINIC PROCEDURE NOTE (CPT 20610 / 20611)
         planSummary: plan,
         operative_details: op,
         kneeROM,
+        postopInterval: detectedInterval.optionVal || "",
+        postopIntervalLabel: detectedInterval.displayLabel || "",
         clinicProcType: detectedProc.clinicProcType,
         injectionTargetJoint: detectedProc.injectionTargetJoint,
         oneLinerSummary: summaryBase.length > 140 ? summaryBase.slice(0, 137) + "..." : summaryBase,
@@ -5746,7 +5794,9 @@ IN-CLINIC PROCEDURE NOTE (CPT 20610 / 20611)
       if (resolvedIndexSurgeon && document.getElementById("postopIndexSurgeon")) {
         document.getElementById("postopIndexSurgeon").value = resolvedIndexSurgeon;
       }
-      const resolvedPostopInterval = fieldUpdates.postopInterval || parsed.postopInterval || localCues.postopInterval;
+      const rawResolvedPostopInterval = fieldUpdates.postopInterval || parsed.postopInterval || localCues.postopInterval;
+      const normPostopInterval = detectPostopIntervalFromText(rawResolvedPostopInterval || combinedContextText);
+      const resolvedPostopInterval = normPostopInterval.optionVal || rawResolvedPostopInterval;
       if (resolvedPostopInterval && document.getElementById("postopInterval")) {
         const intSel = document.getElementById("postopInterval");
         if (Array.from(intSel.options).some(o => o.value === resolvedPostopInterval)) {
@@ -6016,12 +6066,15 @@ IN-CLINIC PROCEDURE NOTE (CPT 20610 / 20611)
       return getStage2MetadataSchema();
     }
 
-    // STAGE 1: Direct Multimodal Gemini Audio Transcription (Custom 250-term Ortho Vocab + Disfluency Scrubbing)
+    // STAGE 1: Direct Multimodal Gemini Audio Transcription (Temp 0.0 + Zero-Hallucination Verbatim Protocol + Disfluency Scrubbing)
     async function transcribeAudioStage1(audioBlob) {
       const apiKey = getGeminiApiKey().trim();
       if (!apiKey) {
         toggleApiKeyModal();
         throw new Error("Please enter your Gemini API key first.");
+      }
+      if (!audioBlob || audioBlob.size < 1200) {
+        return "";
       }
       const actualMime = ((audioBlob && audioBlob.type) ? audioBlob.type : "audio/webm").split(";")[0] || "audio/webm";
       const base64Audio = await new Promise((resolve, reject) => {
@@ -6032,7 +6085,13 @@ IN-CLINIC PROCEDURE NOTE (CPT 20610 / 20611)
       });
 
       const customVocab = getOrthoCustomVocab().slice(0, 250);
-      const transcriptionPrompt = `Transcribe this orthopaedic clinical/surgical dictation audio accurately in English (en-US) using clean clinical formatting. STRICTLY OMIT all spoken verbal fillers, hesitations, and disfluencies ("uh", "uhh", "um", "umm", "uhm", "er", "erm", "ah", "hmm", stutters, and false starts), resolve spoken self-corrections, preserve exact implant sizes/measurements/laterality verbatim, and output ONLY the clean transcript text without commentary. Bias recognition toward this custom orthopaedic vocabulary:\n${customVocab.join(", ")}`;
+      const transcriptionPrompt = `STRICT VERBATIM MEDICAL TRANSCRIPTION (ZERO HALLUCINATION):
+1. Transcribe ONLY the exact words clearly and audibly spoken by the physician in this audio clip in English (en-US).
+2. NEVER invent, guess, extrapolate, embellish, or fabricate ANY medical history, injuries, fractures, dislocations, infections, complications, surgeries, hospitalizations, dates, or sentences that were NOT actually spoken in the audio.
+3. If the audio is silent, background noise only, or unintelligible, return an EMPTY string — NEVER make up a clinical vignette.
+4. Omit only spoken verbal fillers/hesitations ("uh", "uhh", "um", "umm", "uhm", "er", "erm", "ah", "hmm", stutters) and resolve explicit spoken self-corrections. Preserve exact dictated dates, timeframes (e.g. "annual visit", "6 weeks"), implant sizes, and laterality verbatim.
+5. Output ONLY the plain transcript text with no commentary.
+6. SPELLING REFERENCE ONLY (DO NOT insert any term below unless the physician actually speaks it in the audio):\n${customVocab.join(", ")}`;
 
       const transcriptRaw = await executeGeminiGenerateContentWithFallback(apiKey, (model, allowExtraConfig) => {
         const bodyObj = {
@@ -6043,10 +6102,13 @@ IN-CLINIC PROCEDURE NOTE (CPT 20610 / 20611)
                 { inlineData: { mimeType: actualMime, data: base64Audio } }
               ]
             }
-          ]
+          ],
+          generationConfig: {
+            temperature: 0.0
+          }
         };
         if (allowExtraConfig && model.startsWith("gemini-2.5")) {
-          bodyObj.generationConfig = { thinkingConfig: { thinkingBudget: 0 } };
+          bodyObj.generationConfig.thinkingConfig = { thinkingBudget: 0 };
         }
         return bodyObj;
       }, 30000);
@@ -6074,6 +6136,10 @@ IN-CLINIC PROCEDURE NOTE (CPT 20610 / 20611)
         const implants = (matchedCase && matchedCase.implants) ? matchedCase.implants : "";
         const approach = (matchedCase && shouldIncludePostopApproach(proc, matchedCase.approach)) ? matchedCase.approach : "";
         const closureStr = resolvePostopClosureDisplay(matchedCase);
+        const detectedMilestoneInfo = detectPostopIntervalFromText(dictationText || (document.getElementById("dictationBox") ? document.getElementById("dictationBox").value : ""));
+        const detectedMilestoneHint = detectedMilestoneInfo.displayLabel
+          ? `Detected Dictated Milestone: ${detectedMilestoneInfo.displayLabel} (STRICTLY USE THIS MILESTONE — DO NOT DEFAULT TO 2-WEEK!)`
+          : "";
         const caseHeaderLines = [
           `Date of Visit: ${todayStr}`,
           `Patient: ${ptName} (${ageGender})`,
@@ -6081,7 +6147,8 @@ IN-CLINIC PROCEDURE NOTE (CPT 20610 / 20611)
           `Procedure: ${proc}`,
           approach ? `Surgical Approach: ${approach}` : "",
           implants ? `Operative Implants: ${implants}` : "",
-          `Index Closure: ${closureStr}`
+          `Index Closure: ${closureStr}`,
+          detectedMilestoneHint
         ].filter(Boolean).join("\n");
 
         return `[SYSTEM DIRECTIVE: ARTHROPLASTY POSTOPERATIVE CLINICAL MACRO]
@@ -6093,17 +6160,25 @@ OrthoFlow Practice Rules (MANDATORY):
 - Default index closure/dressing is Sylke adhesive mesh + sterile Aquacel Ag surgical dressing (NEVER default to Prineo or Mepilex unless explicitly dictated or recorded in the matched Case DB).
 - Strictly honor spoken clinical trigger words ("on examination" -> Physical Exam, "x-rays/radiographs" -> Radiographs, "impression/plan" -> Assessment & Plan); NEVER dump exam or plan text into Subjective.
 
-TIMEFRAME & CLINICAL LOGIC ENGINE:
+TIMEFRAME & CLINICAL LOGIC ENGINE (STRICT — NEVER DEFAULT AN ANNUAL OR LATE VISIT TO 2-WEEK!):
 1. Milestone Detection:
-   - 2-WEEK POSTOP:
+   - 2-WEEK POSTOP (ONLY if explicitly 2 weeks / ~10-21 days post-op):
      * Document wound/dressing check (e.g., Aquacel Ag / Sylke dressing removed or inspected, incision clean/dry/intact).
      * DVT PPX Lock: Explicitly include: "The patient continues on their prescribed venous thromboembolism (VTE) chemoprophylaxis regimen (Aspirin 81 mg BID)." (or dictated anticoagulant).
      * Activity: Weight bearing as tolerated, working with home exercises / outpatient physical therapy.
    - 6-WEEK POSTOP:
      * Note completion/discontinuation of postoperative DVT chemoprophylaxis.
      * Note advancement of outpatient physical therapy, weaning off gait aids, and resumption of driving/light activities.
-   - 3-MONTH / 1-YEAR POSTOP:
-     * Focus on functional restoration, return to full recreational activities, and radiographic implant osteointegration/stability.
+   - 3-MONTH / 6-MONTH POSTOP:
+     * Focus on functional restoration, strength/endurance progression, and radiographic implant stability.
+   - ANNUAL / 1-YEAR / MULTI-YEAR SURVEILLANCE VISIT (Triggered by "annual", "annual visit", "yearly", "1 year", "2 year", "5 year", etc.):
+     * NEVER write "2 weeks" or "2-week" anywhere in the note!
+     * Frame the entire note as a routine Annual / [dictated year]-Year postoperative arthroplasty surveillance visit.
+     * Subjective: Focus on long-term pain relief, durable joint function, recreational activities, and absence of mechanical/infectious symptoms (NO acute postop narcotics, NO DVT prophylaxis, NO acute PT weaning).
+     * Wound Care: Mature, well-healed surgical scar; no wound restrictions.
+     * Activity & Medications: Full activities as tolerated; no routine postoperative medications or DVT prophylaxis required.
+     * Radiographs: Focus on solid implant osteointegration, anatomic alignment, and absence of wear, osteolysis, radiolucency, or loosening.
+     * Follow-Up: Return in 1 year (or per dictated surveillance interval / PRN).
 2. Joint Auto-Selection (Honor the dictated joint & laterality — never flip hip/knee):
    - If KNEE: Output ONLY the Knee physical exam section (ROM extension to flexion, stability, effusion, extensor mechanism). Omit the Hip block.
    - If HIP: Output ONLY the Hip physical exam section (hip motion, leg lengths, abductor strength). Omit the Knee block.
@@ -8275,6 +8350,10 @@ YOUR SINGLE JOB:
 Output ONLY the finished, ready-to-paste clinical or operative note in clean plain text. NO JSON, NO markdown code fences, NO conversational preamble, NO meta-commentary, and NO unreplaced bracketed instructions or raw asterisk placeholders left in the final output.
 
 UNIVERSAL RULES (NON-NEGOTIABLE):
+0. ZERO CONFABULATION / STRICT FACTUAL GROUNDING (HIGHEST PRIORITY):
+   - NEVER invent, assume, extrapolate, or fabricate ANY patient history, trauma/injuries (e.g., fractures, dislocations), surgeries, infections, complications, hospitalizations, discharge dates, or timelines that were NOT explicitly stated in the PHYSICIAN DICTATION or the Matched Surgical Case DB Record!
+   - Example: If the physician dictates that an MVC in August exacerbated a chronic neck and lower back condition, document ONLY that an MVC in August exacerbated chronic neck and low back symptoms — NEVER invent fractures, dislocations, infections, revisions, or fictional dates!
+   - "Expanding" a template means using the template's structured headings, normal negative baseline exam lines, and standard counseling/consent wording — it NEVER means inventing fictional patient events, injuries, complications, or dates.
 1. FOLLOW THE ACTIVE TEMPLATE VERBATIM: Execute EVERY directive, conditional trigger, exact wording, informed consent paragraph, time attestation, and section structure inside the ACTIVE TEMPLATE below. Do NOT summarize, truncate, or compress the template.
 2. ZERO SPEECH DISFLUENCIES: Strictly remove all "uh", "uhh", "um", "umm", "uhm", "erm", stutters, and verbal fillers.
 3. TERMINOLOGY & PRACTICE STANDARDS:
@@ -8312,7 +8391,7 @@ Generate the complete, polished, ready-to-paste clinical note now (plain text on
       const result = await executeGeminiNoteWriterWithFallback(apiKey, (model, allowExtraConfig) => {
         const generationConfig = {
           maxOutputTokens: 8192,
-          temperature: 0.2
+          temperature: 0.1
         };
         // Keep full reasoning enabled on Gemini 2.5 Pro & Flash (NEVER set thinkingBudget: 0 here!)
         if (allowExtraConfig && model.startsWith("gemini-2.5-flash")) {
@@ -9373,7 +9452,7 @@ Generate and return ONLY the complete refined clinical note:`;
       if (audioBlob && navigator.onLine && getGeminiApiKey().trim()) {
         try {
           const interimText = document.getElementById("focusModalInterimText");
-          if (interimText) interimText.innerText = "🎧 Stage 1: Transcribing audio with gemini-3.5-transcribe...";
+          if (interimText) interimText.innerText = "🎧 Stage 1: Transcribing verbatim audio (zero-hallucination mode)...";
           const cleanTranscript = await transcribeAudioStage1(audioBlob);
           writeStage1TranscriptToDictationBox(cleanTranscript);
         } catch (err) {
@@ -9417,7 +9496,7 @@ Generate and return ONLY the complete refined clinical note:`;
       const interimText = document.getElementById("focusModalInterimText");
       if (doneBtn) doneBtn.disabled = true;
       if (doneLabel) doneLabel.innerText = "Stage 1: Transcribing...";
-      if (interimText) interimText.innerText = "🎧 Stage 1: Sending audio to gemini-3.5-transcribe (with custom_vocabulary)...";
+      if (interimText) interimText.innerText = "🎧 Stage 1: Transcribing verbatim audio (zero-hallucination mode)...";
 
       try {
         const audioBlob = await stopAndCollectSingleStreamAudioBlob();
@@ -11332,19 +11411,26 @@ ${painfulPlanLines.join("\n")}`;
         const caseClosureText = resolvePostopClosureDisplay(caseRec);
         const caseComplications = (caseRec && caseRec.complications && !/^none\b/i.test(caseRec.complications)) ? caseRec.complications : "";
         const postopTiming = computePostOpIntervalFromDates(dos, currentClinicDate);
+        const dictatedIntervalInfo = detectPostopIntervalFromText(combinedRawDictation);
         const defaultInterval = postopTiming.intervalOption || "2-Week";
-        const interval = localCues.postopInterval || (document.getElementById("postopInterval") ? document.getElementById("postopInterval").value : defaultInterval);
-        const incEx = localCues.incisionExam || (document.getElementById("postopIncision") ? document.getElementById("postopIncision").value : "Clean, dry, intact; no erythema or drainage");
+        const dropdownInterval = document.getElementById("postopInterval") ? document.getElementById("postopInterval").value : defaultInterval;
+        const interval = dictatedIntervalInfo.displayLabel || localCues.postopIntervalLabel || localCues.postopInterval || dropdownInterval;
+        const isAnnualOrLate = /\b(?:annual|1-year|[2-9]-year|1[0-9]-year|6-month)\b/i.test(interval);
+        const incEx = localCues.incisionExam || (document.getElementById("postopIncision") ? document.getElementById("postopIncision").value : (isAnnualOrLate ? "Mature, well-healed surgical scar without erythema, induration, warmth, or drainage" : "Clean, dry, intact; no erythema or drainage"));
         const romInputVal = document.getElementById("postopRomExam") ? document.getElementById("postopRomExam").value.trim() : "";
         const romExamLine = structPe || (localCues.kneeROM ? `Range of motion ${localCues.kneeROM}; progressing satisfactorily without guarded motion block.` : (romInputVal || "Progressing satisfactorily without guarded motion block."));
         const effectiveColleagueSurgeon = isExplicitColleague ? (localCues.indexSurgeon || surgeonSelectVal) : "Dr. Spencer Schulte, MD";
+        const showCaseDayTag = postopTiming.daysPostOp !== null && !dictatedIntervalInfo.displayLabel;
         const surgeonHistorySentence = isSchulteSurgeon
-          ? `Patient presents for scheduled ${interval}${postopTiming.daysPostOp !== null ? ` (${postopTiming.label})` : ''} evaluation s/p ${proc}${dos && dos !== '[DOS]' ? ` performed on ${dos}` : ''} by Dr. Spencer Schulte, MD.`
-          : `Patient presents for scheduled ${interval}${dos && dos !== '[DOS]' ? ` (${postopTiming.label})` : ''} evaluation s/p ${proc}${dos && dos !== '[DOS]' ? ` performed on ${dos}` : ''} by ${effectiveColleagueSurgeon}.`;
+          ? `Patient presents for scheduled ${interval}${showCaseDayTag ? ` (${postopTiming.label})` : ''} evaluation s/p ${proc}${dos && dos !== '[DOS]' ? ` performed on ${dos}` : ''} by Dr. Spencer Schulte, MD.`
+          : `Patient presents for scheduled ${interval}${showCaseDayTag && dos && dos !== '[DOS]' ? ` (${postopTiming.label})` : ''} evaluation s/p ${proc}${dos && dos !== '[DOS]' ? ` performed on ${dos}` : ''} by ${effectiveColleagueSurgeon}.`;
+        const defaultSubjText = isAnnualOrLate
+          ? "Patient presents for routine annual postoperative arthroplasty surveillance, reporting sustained pain relief, satisfactory joint function, and return to activities of daily living without mechanical instability or infectious symptoms."
+          : "Patient reports well-managed discomfort, adhering to postoperative mobilization milestones and DVT chemoprophylaxis protocol, and tolerating prescribed physical therapy exercises.";
         const assessmentSurgeonTag = isSchulteSurgeon
           ? ""
           : ` (following for ${effectiveColleagueSurgeon})`;
-        note = `POST-OPERATIVE CLINICAL SURVEILLANCE NOTE (${interval.toUpperCase()})\nPATIENT: ${ptName} | DEMOGRAPHICS: ${ageGender}\nDATE: ${new Date().toLocaleDateString()}\nATTENDING SURGEON: Dr. Spencer Schulte, MD (Adult Reconstruction)\nHOSPITAL: DDEAMC\n\nINDEX SURGICAL HISTORY:\n${surgeonHistorySentence}${approach ? `\nSurgical Approach: ${approach}.` : ''}\nOperative Implants: ${implants}.${caseRec ? `\nIndex Closure: ${caseClosureText}` : ''}${caseComplications ? `\nCase Log Alert / Intra-Op Note: ${caseComplications}.` : ''}\n\nSUBJECTIVE / INTERVAL HISTORY & RECOVERY:\n${structHpi || clinicalNarrative || 'Patient reports well-managed discomfort, adhering to postoperative mobilization milestones and DVT chemoprophylaxis protocol, and tolerating prescribed physical therapy exercises.'}\n\nPHYSICAL EXAMINATION:\n- Surgical Incision: ${incEx}.\n- Focused Musculoskeletal & ROM Exam: ${romExamLine}\n- Neurovascular & DVT Screen: Calves soft, nontender, negative Homan's. Distal pulses (DP/PT) 2+ and symmetric. Motor and light touch sensation intact distally.\n\nRADIOGRAPHIC ASSESSMENT (PERSONAL REVIEW BY ATTENDING SURGEON):\n${preloadedXray ? `${preloadedXray.replace(/\.\s*$/, "")}. ` : ''}Orthogonal postoperative radiographs personally reviewed by Dr. Spencer Schulte, MD demonstrate anatomical component position, intact bone-implant interface without radiolucencies, and no hardware loosening or subsidence.${preloadedOrders ? `\nDay-Of Imaging / Orders: ${preloadedOrders}` : ''}\n\nASSESSMENT & PLAN:\n1. Status post ${proc}${dos && dos !== '[DOS]' ? ` (${dos})` : ''}${assessmentSurgeonTag} — progressing satisfactorily.\n2. Specific Plan & Precautions: ${structPlan || instructions}\n3. Return precautions (fever, wound drainage, calf swelling, acute pain) reviewed with patient.`;
+        note = `POST-OPERATIVE CLINICAL SURVEILLANCE NOTE (${interval.toUpperCase()})\nPATIENT: ${ptName} | DEMOGRAPHICS: ${ageGender}\nDATE: ${new Date().toLocaleDateString()}\nATTENDING SURGEON: Dr. Spencer Schulte, MD (Adult Reconstruction)\nHOSPITAL: DDEAMC\n\nINDEX SURGICAL HISTORY:\n${surgeonHistorySentence}${approach ? `\nSurgical Approach: ${approach}.` : ''}\nOperative Implants: ${implants}.${caseRec ? `\nIndex Closure: ${caseClosureText}` : ''}${caseComplications ? `\nCase Log Alert / Intra-Op Note: ${caseComplications}.` : ''}\n\nSUBJECTIVE / INTERVAL HISTORY & RECOVERY:\n${structHpi || clinicalNarrative || defaultSubjText}\n\nPHYSICAL EXAMINATION:\n- Surgical Incision: ${incEx}.\n- Focused Musculoskeletal & ROM Exam: ${romExamLine}\n- Neurovascular & DVT Screen: Calves soft, nontender, negative Homan's. Distal pulses (DP/PT) 2+ and symmetric. Motor and light touch sensation intact distally.\n\nRADIOGRAPHIC ASSESSMENT (PERSONAL REVIEW BY ATTENDING SURGEON):\n${preloadedXray ? `${preloadedXray.replace(/\.\s*$/, "")}. ` : ''}Orthogonal postoperative radiographs personally reviewed by Dr. Spencer Schulte, MD demonstrate anatomical component position, intact bone-implant interface without radiolucencies, and no hardware loosening or subsidence.${preloadedOrders ? `\nDay-Of Imaging / Orders: ${preloadedOrders}` : ''}\n\nASSESSMENT & PLAN:\n1. Status post ${proc}${dos && dos !== '[DOS]' ? ` (${dos})` : ''}${assessmentSurgeonTag} — ${isAnnualOrLate ? 'doing well at annual surveillance.' : 'progressing satisfactorily.'}\n2. Specific Plan & Precautions: ${structPlan || instructions}\n3. Return precautions (fever, wound drainage, calf swelling, acute pain) reviewed with patient.`;
       } else if (type === "sports") {
         const reg = document.getElementById("sportsRegion") ? document.getElementById("sportsRegion").value : "Musculoskeletal";
         const rawMech = document.getElementById("sportsMech") ? document.getElementById("sportsMech").value.trim() : "";
